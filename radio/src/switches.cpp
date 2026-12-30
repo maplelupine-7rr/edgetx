@@ -890,23 +890,24 @@ swsrc_t getMovedSwitch()
   return result;
 }
 
+bool isAnySwitchWrong()
+{
+  for (int i = 0; i < switchGetMaxAllSwitches(); i++) {
+    if (SWITCH_WARNING_ALLOWED(i)) {
+      uint8_t warnState = g_model.getSwitchWarning(i);
+      if (warnState && warnState != g_model.getSwitchStateForWarning(i))
+        return true;
+    }
+  }
+  return false;
+}
+
 bool isSwitchWarningRequired(uint16_t &bad_pots)
 {
   if (!mixerTaskRunning()) getADC();
   getMovedSwitch();
 
-  bool warn = false;
-  for (int i = 0; i < switchGetMaxAllSwitches(); i++) {
-    if (SWITCH_WARNING_ALLOWED(i)) {
-      uint8_t warnState = g_model.getSwitchWarning(i);
-      if (warnState) {
-        swarnstate_t swState = g_model.getSwitchStateForWarning(i);
-        if (warnState != swState) {
-          warn = true;
-        }
-      }
-    }
-  }
+  bool warn = isAnySwitchWrong();
 
   if (g_model.potsWarnMode) {
     evalFlightModeMixes(e_perout_mode_normal, 0);
@@ -1060,6 +1061,26 @@ void checkSwitches()
 }
 #endif // GUI
 
+void setStickySwitch(uint8_t i, bool s)
+{
+  LogicalSwitchData * ls = lswAddress(i);
+  if (ls->func == LS_FUNC_STICKY) {
+    for (uint8_t fm=0; fm<MAX_FLIGHT_MODES; fm++) {
+      ls_sticky_struct & lastValue = (ls_sticky_struct &)LS_LAST_VALUE(fm, i);
+      lastValue.state = s;
+      bool now;
+      if (s)
+        now = getSwitch(ls->v2);
+      else
+        now = getSwitch(ls->v1);
+      if (now)
+        lastValue.last |= 1;
+      else
+        lastValue.last &= ~1;
+    }
+  }
+}
+
 void logicalSwitchesTimerTick()
 {
 #if (MAX_LOGICAL_SWITCHES != 64)
@@ -1068,24 +1089,7 @@ void logicalSwitchesTimerTick()
   // Read messages from Lua in the buffer and flick switches
   uint8_t msg = luaSetStickySwitchBuffer.read();
   while(msg) {
-    uint8_t i = msg & 0x3F;
-    uint8_t s = msg >> 7;
-    LogicalSwitchData * ls = lswAddress(i);
-    if (ls->func == LS_FUNC_STICKY) {
-      for (uint8_t fm=0; fm<MAX_FLIGHT_MODES; fm++) {
-        ls_sticky_struct & lastValue = (ls_sticky_struct &)LS_LAST_VALUE(fm, i);
-        lastValue.state = s;
-        bool now;
-        if (s)
-          now = getSwitch(ls->v2);
-        else
-          now = getSwitch(ls->v1);
-        if (now)
-          lastValue.last |= 1;
-        else
-          lastValue.last &= ~1;
-      }
-    }
+    setStickySwitch(msg & 0x3F, msg >> 7);
     msg = luaSetStickySwitchBuffer.read();
   }
 

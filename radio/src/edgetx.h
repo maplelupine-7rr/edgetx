@@ -288,6 +288,7 @@ void doMixerPeriodicUpdates();
 void checkTrims();
 extern uint8_t currentBacklightBright;
 void perMain();
+void periodicTick();
 
 getvalue_t getValue(mixsrc_t i, bool* valid = nullptr);
 
@@ -336,6 +337,7 @@ void flightReset(uint8_t check=true);
 #endif
 
 void checkLowEEPROM();
+bool isThrottleWarningAlertNeeded();
 void checkThrottleStick();
 void checkSwitches();
 void checkAlarm();

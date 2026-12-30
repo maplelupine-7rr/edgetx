@@ -119,6 +119,8 @@ int setTelemetryValue(TelemetryProtocol protocol, uint16_t id, uint8_t subId, ui
 int setTelemetryText(TelemetryProtocol protocol, uint16_t id, uint8_t subId, uint8_t instance, const char * text);
 void delTelemetryIndex(uint8_t index);
 int availableTelemetryIndex();
+bool sensorSetDefault(TelemetryProtocol protocol, int index, uint16_t id,
+                      uint8_t subId, uint8_t instance);
 int lastUsedTelemetryIndex();
 
 int32_t convertTelemetryValue(int32_t value, uint8_t unit, uint8_t prec, uint8_t destUnit, uint8_t destPrec);

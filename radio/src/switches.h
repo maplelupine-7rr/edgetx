@@ -49,6 +49,8 @@ void logicalSwitchesCopyState(uint8_t src, uint8_t dst);
 void logicalSwitchesReset();
 void logicalSwitchesTimerTick();
 
+// Compares the positions that isSwitchWarningRequired() has read
+bool isAnySwitchWrong();
 bool isSwitchWarningRequired(uint16_t &bad_pots);
 
 void getSwitchesPosition(bool startup);
@@ -86,8 +88,11 @@ SwitchConfig switchGetMaxType(uint8_t idx);
 
 // Restore switch state
 void logicalSwitchesInit(bool force);
+// Sets the state of a sticky switch in all flight modes
+void setStickySwitch(uint8_t i, bool s);
 
 #if defined(FUNCTION_SWITCHES)
+extern uint32_t fsPreviousState;  // pressed at the last evaluation
 void setFSStartupPosition();
 void evalFunctionSwitches();
 void setFSLogicalState(uint8_t index, uint8_t value);

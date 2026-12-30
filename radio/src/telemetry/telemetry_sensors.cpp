@@ -551,6 +551,79 @@ int lastUsedTelemetryIndex()
   return -1;
 }
 
+// Name, unit and other defaults of a new sensor. False: the protocol has none.
+bool sensorSetDefault(TelemetryProtocol protocol, int index, uint16_t id,
+                      uint8_t subId, uint8_t instance)
+{
+  switch (protocol) {
+    case PROTOCOL_TELEMETRY_FRSKY_SPORT:
+      frskySportSetDefault(index, id, subId, instance);
+      break;
+
+    case PROTOCOL_TELEMETRY_FRSKY_D:
+      frskyDSetDefault(index, id);
+      break;
+
+#if defined(CROSSFIRE)
+    case PROTOCOL_TELEMETRY_CROSSFIRE:
+      crossfireSetDefault(index, id, instance);
+      break;
+#endif
+
+#if defined(GHOST)
+    case PROTOCOL_TELEMETRY_GHOST:
+      ghostSetDefault(index, id, instance);
+      break;
+#endif
+
+#if defined(MULTIMODULE) || defined(AFHDS3) || defined(AFHDS2)
+    case PROTOCOL_TELEMETRY_FLYSKY_IBUS:
+      flySkySetDefault(index, id, subId, instance);
+      break;
+#endif
+
+#if defined(AFHDS3)
+    case PROTOCOL_TELEMETRY_FLYSKY_IBUS2:
+      flySkyIbus2SetDefault(index, id, subId, instance);
+      break;
+#endif
+
+#if defined(AFHDS2) && defined(RADIO_NV14_FAMILY)
+    case PROTOCOL_TELEMETRY_FLYSKY_NV14:
+      flySkyNv14SetDefault(index, id, subId, instance);
+      break;
+#endif
+
+    case PROTOCOL_TELEMETRY_SPEKTRUM:
+      spektrumSetDefault(index, id, subId, instance);
+      break;
+
+#if defined(MULTIMODULE)
+    case PROTOCOL_TELEMETRY_HITEC:
+      hitecSetDefault(index, id, subId, instance);
+      break;
+
+    case PROTOCOL_TELEMETRY_HOTT:
+      hottSetDefault(index, id, subId, instance);
+      break;
+
+    case PROTOCOL_TELEMETRY_FUTABA:
+      futabaSetDefault(index, id, subId, instance);
+      break;
+#endif
+
+#if defined(MULTIMODULE) || defined(PPM)
+    case PROTOCOL_TELEMETRY_MLINK:
+      mlinkSetDefault(index, id, subId, instance);
+      break;
+#endif
+
+    default:
+      return false;
+  }
+  return true;
+}
+
 template <class T>
 int setTelemetryValue(TelemetryProtocol protocol, uint16_t id, uint8_t subId,
                       uint8_t instance, T value, uint32_t unit = 0,
@@ -579,79 +652,9 @@ int setTelemetryValue(TelemetryProtocol protocol, uint16_t id, uint8_t subId,
 
   int index = availableTelemetryIndex();
   if (index >= 0) {
-    switch (protocol) {
-      case PROTOCOL_TELEMETRY_FRSKY_SPORT:
-        frskySportSetDefault(index, id, subId, instance);
-        break;
-
-      case PROTOCOL_TELEMETRY_FRSKY_D:
-        frskyDSetDefault(index, id);
-        break;
-
-#if defined(CROSSFIRE)
-      case PROTOCOL_TELEMETRY_CROSSFIRE:
-        crossfireSetDefault(index, id, instance);
-        break;
-#endif
-
-#if defined(GHOST)
-      case PROTOCOL_TELEMETRY_GHOST:
-        ghostSetDefault(index, id, instance);
-        break;
-#endif
-
-#if defined(MULTIMODULE) || defined(AFHDS3) || defined(AFHDS2)
-      case PROTOCOL_TELEMETRY_FLYSKY_IBUS:
-        flySkySetDefault(index, id, subId, instance);
-        break;
-#endif
-
-#if defined(AFHDS3)
-      case PROTOCOL_TELEMETRY_FLYSKY_IBUS2:
-        flySkyIbus2SetDefault(index, id, subId, instance);
-        break;
-#endif
-
-#if defined(AFHDS2) && defined(RADIO_NV14_FAMILY)
-      case PROTOCOL_TELEMETRY_FLYSKY_NV14:
-        flySkyNv14SetDefault(index, id, subId, instance);
-        break;
-#endif
-
-      case PROTOCOL_TELEMETRY_SPEKTRUM:
-        spektrumSetDefault(index, id, subId, instance);
-        break;
-
-#if defined(MULTIMODULE)
-      case PROTOCOL_TELEMETRY_HITEC:
-        hitecSetDefault(index, id, subId, instance);
-        break;
-
-      case PROTOCOL_TELEMETRY_HOTT:
-        hottSetDefault(index, id, subId, instance);
-        break;
-
-      case PROTOCOL_TELEMETRY_FUTABA:
-        futabaSetDefault(index, id, subId, instance);
-        break;
-#endif
-
-#if defined(MULTIMODULE) || defined(PPM)
-      case PROTOCOL_TELEMETRY_MLINK:
-        mlinkSetDefault(index, id, subId, instance);
-        break;
-#endif
-
-#if defined(LUA)
-     case PROTOCOL_TELEMETRY_LUA:
-        // Sensor will be initialized by calling function
-        // This drops the first value
-        return index;
-#endif
-
-      default:
-        return index;
-    }
+    // Else a script initializes it by calling a function. This drops the first
+    // value.
+    if (!sensorSetDefault(protocol, index, id, subId, instance)) return index;
     telemetryItems[index].setValue(g_model.telemetrySensors[index], value, unit, prec);
     return index;
   }
