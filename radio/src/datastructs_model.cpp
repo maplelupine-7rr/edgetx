@@ -68,7 +68,7 @@ uint8_t ModelData::getSwitchStateForWarning(uint8_t n)
   return (switches_states >> (n * 2)) & 3;
 }
 
-#if defined(FUNCTION_SWITCHES)
+#if defined(DATA_FUNCTION_SWITCHES)
 uint8_t ModelData::getSwitchGroup(uint8_t n) {
   if (switchIsCustomSwitch(n) && cfsType(n) != SWITCH_GLOBAL)
     return cfsGroup(n);
@@ -148,7 +148,7 @@ void ModelData::cfsResetSFState() {
   sfPushState = 0;
 }
 
-#if defined(FUNCTION_SWITCHES_RGB_LEDS)
+#if defined(DATA_FUNCTION_SWITCHES_RGB_LEDS)
 RGBLedColor& ModelData::getSwitchOnColor(uint8_t n) {
   if (switchIsCustomSwitch(n) && cfsType(n) != SWITCH_GLOBAL)
     return cfsOnColor(n);
