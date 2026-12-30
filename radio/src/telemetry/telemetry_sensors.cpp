@@ -691,8 +691,12 @@ int setTelemetryText(TelemetryProtocol protocol, uint16_t id, uint8_t subId, uin
 
 void TelemetrySensor::init(const char * label, uint8_t unit, uint8_t prec)
 {
+#if defined(RTIF_ROLE_RT)
+  this->inUse = 1;
+#else
   memclear(this->label, TELEM_LABEL_LEN);
   strncpy(this->label, label, TELEM_LABEL_LEN);
+#endif
   this->unit = unit;
   this->prec = prec;
   // Log sensors by default
@@ -711,7 +715,11 @@ void TelemetrySensor::init(uint16_t id)
 
 bool TelemetrySensor::isAvailable() const
 {
+#if defined(RTIF_ROLE_RT)
+  return inUse;
+#else
   return ZLEN(label) > 0;
+#endif
 }
 
 bool TelemetrySensor::isOfflineFresh() const
@@ -894,7 +902,7 @@ bool TelemetrySensor::isSameInstance(TelemetryProtocol protocol, uint8_t instanc
     return true;
 
   if (protocol == PROTOCOL_TELEMETRY_FRSKY_SPORT) {
-#if defined(SIMU)
+#if defined(SIMU) && !defined(RTIF_SPLIT)
     if (((this->instance ^ instance) & 0x1F) == 0)
       return true;
 #else

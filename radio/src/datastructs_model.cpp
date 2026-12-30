@@ -39,6 +39,8 @@ void ModelData::setSwitchType(uint8_t n, SwitchConfig v) {
   g_eeGeneral.switchSetType(n, v);
 }
 
+// Names are not in the RT image
+#if !defined(RTIF_ROLE_RT)
 char* ModelData::getSwitchCustomName(uint8_t n)
 {
 #if defined(FUNCTION_SWITCHES)
@@ -56,6 +58,7 @@ bool ModelData::switchHasCustomName(uint8_t n)
 #endif
   return g_eeGeneral.switchHasCustomName(n);
 }
+#endif
 
 uint8_t ModelData::getSwitchStateForWarning(uint8_t n)
 {
@@ -98,9 +101,11 @@ void ModelData::cfsSetType(uint8_t n, SwitchConfig v) {
   }
 }
 
+#if !defined(RTIF_ROLE_RT)
 char* ModelData::cfsName(uint8_t n) {
   return customSwitches[switchGetCustomSwitchIdx(n)].name;
 }
+#endif
 
 uint8_t ModelData::cfsGroup(uint8_t n) {
   return customSwitches[switchGetCustomSwitchIdx(n)].group;

@@ -30,6 +30,8 @@
 #include "view_main.h"
 #endif
 
+// Names are not in the RT image
+#if !defined(RTIF_ROLE_RT)
 char* RadioData::getSwitchCustomName(uint8_t n)
 {
   return switchConfig[n].name;
@@ -39,6 +41,7 @@ bool RadioData::switchHasCustomName(uint8_t n)
 {
   return switchConfig[n].name[0] != 0;
 }
+#endif
 
 SwitchConfig RadioData::switchType(uint8_t n) {
   return (SwitchConfig)switchConfig[n].type;
@@ -51,9 +54,11 @@ void RadioData::switchSetType(uint8_t n, SwitchConfig v) {
   }
 }
 
+#if !defined(RTIF_ROLE_RT)
 char* RadioData::switchName(uint8_t n) {
   return switchConfig[n].name;
 }
+#endif
 
 #if defined(DATA_FUNCTION_SWITCHES)
 fsStartPositionType RadioData::switchStart(uint8_t n) {

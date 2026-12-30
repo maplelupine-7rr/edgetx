@@ -76,7 +76,7 @@
 // RT has no other layout; a UI build gets it as RtImg:: (rtif/rt_image.h). A
 // field is UIONLY if no source file of the RT uses it. Single flags in a bit
 // field stay, removing them saves nothing.
-#if defined(RTIF_IMAGE)
+#if defined(RTIF_ROLE_RT) || defined(RTIF_IMAGE)
   #define RT_IMAGE_LAYOUT
   #define UIONLY(...)
 #else

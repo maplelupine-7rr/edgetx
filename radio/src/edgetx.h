@@ -180,8 +180,11 @@ struct CustomFunctionsContext {
 #include "gui_common.h"
 #include "menus.h"
 #include "popups.h"
-#else
+#elif !defined(RTIF_ROLE_RT)
 #include "gui.h"
+#else
+#include "gui/gui_common.h"
+#include "rtif/rt/rtif_rt.h"
 #endif
 
 #if !defined(SIMU)
@@ -631,7 +634,7 @@ constexpr uint8_t TEXT_FILENAME_MAXLEN = 40;
 // Re-useable byte array to save having multiple buffers
 union ReusableBuffer
 {
-#if !defined(COLORLCD)
+#if !defined(COLORLCD) && !defined(RTIF_ROLE_RT)
   struct {
     char menu_bss[POPUP_MENU_MAX_LINES][MENU_LINE_LENGTH];
     char mainname[45]; // because reused for SD backup / restore, max backup filename 44 chars: "/MODELS/MODEL0134353-2014-06-19-04-51-27.bin"
@@ -663,7 +666,7 @@ union ReusableBuffer
 
   struct {
     char msg[64];
-#if !defined(COLORLCD)
+#if !defined(COLORLCD) && !defined(RTIF_ROLE_RT)
     uint8_t r9mPower;
     int8_t antennaMode;
     uint8_t previousType;
@@ -699,13 +702,13 @@ union ReusableBuffer
   } calib;
 
   struct {
-#if !defined(COLORLCD)
+#if !defined(COLORLCD) && !defined(RTIF_ROLE_RT)
     char lines[NUM_BODY_LINES][SD_SCREEN_FILE_LENGTH+1+1]; // the last char is used to store the flags (directory) of the line
     uint16_t offset;
     uint16_t count;
     char originalName[SD_SCREEN_FILE_LENGTH+1];
 #endif
-#if defined(PXX2)
+#if defined(PXX2) && !defined(RTIF_ROLE_RT)
     OtaUpdateInformation otaUpdateInformation;
     char otaReceiverVersion[64];  // Large enough for STR_CURRENT_VERSION string plus version number
 #endif
@@ -715,7 +718,7 @@ union ReusableBuffer
   PXX2HardwareAndSettings hardwareAndSettings; // radio_version
 #endif
 
-#if !defined(COLORLCD)
+#if !defined(COLORLCD) && !defined(RTIF_ROLE_RT)
   #define TOOL_NAME_MAX_LEN (LCD_W / FW)
   #define TOOL_PATH_MAX_LEN 40
   struct scriptInfo{
@@ -727,7 +730,7 @@ union ReusableBuffer
   };
 #endif
 
-#if !defined(COLORLCD)
+#if !defined(COLORLCD) && !defined(RTIF_ROLE_RT)
   struct {
     scriptInfo script[NUM_BODY_LINES];
     uint8_t oldOffset;

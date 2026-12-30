@@ -163,7 +163,9 @@ static void processBindFrame(uint8_t module, const uint8_t * frame)
     case 0x01:
       if (destination->step == BIND_START) {
         if (memcmp(&destination->candidateReceiversNames[destination->selectedReceiverIndex], &frame[4], PXX2_LEN_RX_NAME) == 0) {
+#if !defined(RTIF_ROLE_RT)
           memcpy(g_model.moduleData[module].pxx2.receiverName[destination->rxUid], &frame[4], PXX2_LEN_RX_NAME);
+#endif
           storageDirty(EE_MODEL);
           destination->step = BIND_WAIT;
           destination->timeout = get_tmr10ms() + 30;
@@ -190,9 +192,11 @@ static void processResetFrame(uint8_t module, const uint8_t * frame)
     return;
   }
 
+#if !defined(RTIF_ROLE_RT)
   if (reusableBuffer.moduleSetup.pxx2.resetReceiverIndex == frame[3]) {
     memclear(g_model.moduleData[module].pxx2.receiverName[reusableBuffer.moduleSetup.pxx2.resetReceiverIndex], PXX2_LEN_RX_NAME);
   }
+#endif
 
   moduleState[module].mode = MODULE_MODE_NORMAL;
 }
@@ -257,6 +261,7 @@ static void processAuthenticationFrame(uint8_t module, const uint8_t * frame,
 #define processAuthenticationFrame(module, frame, drv, ctx)
 #endif
 
+#if !defined(RTIF_ROLE_RT)
 static void processOtaUpdateFrame(uint8_t module, const uint8_t * frame)
 {
   if (moduleState[module].mode != MODULE_MODE_OTA_UPDATE) {
@@ -282,6 +287,7 @@ static void processOtaUpdateFrame(uint8_t module, const uint8_t * frame)
     }
   }
 }
+#endif // !RTIF_ROLE_RT
 
 static void processModuleFrame(uint8_t module, const uint8_t *frame,
                                const etx_serial_driver_t* drv, void* ctx)
@@ -356,9 +362,11 @@ void processPXX2Frame(uint8_t module, const uint8_t * frame,
       processModuleFrame(module, frame, drv, ctx);
       break;
 
+#if !defined(RTIF_ROLE_RT)
     case PXX2_TYPE_C_OTA:
       processOtaUpdateFrame(module, frame);
       break;
+#endif
 
     default:
       break;

@@ -230,6 +230,8 @@ char *getFormattedTimerString(char *dest, int32_t tme,
   return dest;
 }
 
+// Names are not in the RT image
+#if !defined(RTIF_ROLE_RT)
 char *getCurveString(char *dest, int idx)
 {
   if (idx == 0) {
@@ -1092,6 +1094,7 @@ std::string getTelemTime(TelemetryItem &telemetryItem)
 }
 
 #endif  // defined(COLORLCD)
+#endif  // !RTIF_ROLE_RT
 #endif  // !defined(BOOT)
 
 char *strAppendUnsigned(char *dest, uint32_t value, uint8_t digits,

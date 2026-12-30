@@ -72,9 +72,13 @@ void loadCurves()
     curveEnd[i] = tmp;
 
   }
+#if !defined(RTIF_ROLE_RT)
   if (showWarning) {
     POPUP_WARNING("Invalid curve data repaired", "check your curves, logic switches");
   }
+#else
+  (void)showWarning;
+#endif
 }
 
 int8_t * curveAddress(uint8_t idx)
@@ -404,7 +408,7 @@ point_t getPoint(uint8_t curveIndex, uint8_t index)
   return result;
 }
 
-#if !defined(COLORLCD)
+#if !defined(COLORLCD) && !defined(RTIF_ROLE_RT)
 point_t getPoint(uint8_t index)
 {
   point_t result = getPoint(s_currIdxSubMenu, index);

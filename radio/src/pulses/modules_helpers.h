@@ -735,6 +735,8 @@ inline void setPXX2ReceiverUsed(uint8_t moduleIdx, uint8_t receiverIdx)
   storageDirty(EE_MODEL);
 }
 
+// The names of the receivers are not in the RT image
+#if !defined(RTIF_ROLE_RT)
 inline bool isPXX2ReceiverEmpty(uint8_t moduleIdx, uint8_t receiverIdx)
 {
   return is_memclear(g_model.moduleData[moduleIdx].pxx2.receiverName[receiverIdx], PXX2_LEN_RX_NAME);
@@ -753,6 +755,7 @@ inline void removePXX2ReceiverIfEmpty(uint8_t moduleIdx, uint8_t receiverIdx)
     removePXX2Receiver(moduleIdx, receiverIdx);
   }
 }
+#endif
 
 inline void setDefaultPpmFrameLength(uint8_t moduleIdx)
 {
