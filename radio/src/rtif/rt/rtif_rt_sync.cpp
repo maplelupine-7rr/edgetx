@@ -38,6 +38,9 @@
 #if defined(FUNCTION_SWITCHES_RGB_LEDS)
 #include "hal/rgbleds.h"
 #endif
+#if defined(MULTI_PROTOLIST)
+#include "io/multi_protolist.h"
+#endif
 
 using namespace rtif;
 
@@ -344,6 +347,8 @@ struct Changes {
   uint8_t failsafe;  // the same for the modules
   uint8_t modelIds;
   uint8_t subTypes;
+  uint8_t types;
+  bool multiProtocols;
   bool serialPorts;
   bool trainerContacts;
   bool joystick;
@@ -371,7 +376,13 @@ static void compare(const ModelData& to, Changes& c)
     const ModuleData& b = to.moduleData[i];
     const uint8_t bit = 1 << i;
     // The type of the external module can block the internal one
-    if (a.type != b.type) c.ports |= bit | 1 << INTERNAL_MODULE;
+    if (a.type != b.type) {
+      c.ports |= bit | 1 << INTERNAL_MODULE;
+      c.types |= bit;
+    } else if (a.type == MODULE_TYPE_MULTIMODULE &&
+               a.multi.rfProtocol != b.multi.rfProtocol) {
+      c.multiProtocols = true;
+    }
     if (a.failsafeMode != b.failsafeMode) c.failsafe |= bit;
     if (a.subType != b.subType) c.subTypes |= bit;
     if (g_model.header.modelId[i] != to.header.modelId[i]) c.modelIds |= bit;
@@ -386,8 +397,10 @@ static void compare(const ModelData& to, Changes& c)
 
 static void compare(const RadioData& to, Changes& c)
 {
-  if (g_eeGeneral.internalModule != to.internalModule)
+  if (g_eeGeneral.internalModule != to.internalModule) {
     c.ports |= 1 << INTERNAL_MODULE;
+    c.types |= 1 << INTERNAL_MODULE;
+  }
   c.serialPorts = g_eeGeneral.serialPort != to.serialPort;
   if (c.serialPorts) c.ports = ~0;
   c.trainerContacts = g_eeGeneral.trainerTipOnly != to.trainerTipOnly;
@@ -473,6 +486,13 @@ static SyncResult swap()
   const bool stale = begin.patchSeqSeen != rtifPatchSeq;
   if (!stale) isModel ? swapModel() : swapRadio();
   scheduler_resume();
+  // The bytes are for the module or protocol before
+  if (!stale && (changes.types || changes.multiProtocols)) rtifTunnelClear();
+#if defined(MULTI_PROTOLIST)
+  // The mode of a scan is not for the driver of the new type
+  for (uint8_t i = 0; !stale && i < NUM_MODULES; i++)
+    if (changes.types & 1 << i) MultiRfProtocols::endScan(i);
+#endif
 #if defined(RT_USB_JOYSTICK)
   // Before the next report. It can allocate memory.
   if (!stale && changes.joystick) usbJoystickSetup();
@@ -544,6 +564,9 @@ void rtModelActivate()
   restoreTimers();
   rtRestorePersistentSensors();
   SEND_FAILSAFE_1S();
+#if defined(MULTI_PROTOLIST)
+  MultiRfProtocols::forgetScan(EXTERNAL_MODULE);
+#endif
   maxMixerDuration = 0;
 }
 
@@ -559,6 +582,7 @@ static void endModelSwitch()
   rtifActiveModelId = valid ? begin.modelId : 0;
   rtState = valid ? rtState & ~SUMMARY_NO_MODEL : rtState | SUMMARY_NO_MODEL;
   scheduler_resume();
+  rtifTunnelClear();
 #if defined(RT_USB_JOYSTICK)
   usbJoystickSetup();
 #endif
