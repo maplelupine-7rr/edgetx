@@ -23,6 +23,9 @@
 
 #include "static.h"
 #include "switches.h"
+#if defined(RTIF_ROLE_UI)
+#include "rtif/ui/rtif_ui.h"
+#endif
 
 SwitchWarnDialog::SwitchWarnDialog() :
     FullScreenDialog(WARNING_TYPE_ALERT, STR_SWITCHWARN, "",
@@ -38,6 +41,9 @@ void SwitchWarnDialog::checkEvents()
 
   uint16_t bad_pots;
   if (!isSwitchWarningRequired(bad_pots)) {
+#if defined(RTIF_ROLE_UI)
+    ended = true;
+#endif
     closeWindow();
     return;
   };
@@ -75,12 +81,20 @@ void SwitchWarnDialog::checkEvents()
     }
   }
 
+#if defined(RTIF_ROLE_UI)
+  warn_txt += rtifUiHoldNames(rtif::HOLD_THROTTLE | rtif::HOLD_LUA);
+#endif
   messageLabel->setText(warn_txt);
 }
 
 ThrottleWarnDialog::ThrottleWarnDialog(const char* msg) :
     FullScreenDialog(WARNING_TYPE_ALERT, STR_THROTTLE_UPPERCASE, msg,
-                     STR_PRESS_ANY_KEY_TO_SKIP)
+#if defined(RTIF_ROLE_UI)
+                     STR_OK  // a key closes only the dialog
+#else
+                     STR_PRESS_ANY_KEY_TO_SKIP
+#endif
+    )
 {
   lv_label_set_long_mode(messageLabel->getLvObj(), LV_LABEL_LONG_WRAP);
   AUDIO_ERROR_MESSAGE(AU_THROTTLE_ALERT);
@@ -93,4 +107,10 @@ void ThrottleWarnDialog::checkEvents()
   extern bool isThrottleWarningAlertNeeded();
   if (!isThrottleWarningAlertNeeded())
     closeWindow();
+#if defined(RTIF_ROLE_UI)
+  else
+    messageLabel->setText(message +
+                          rtifUiHoldNames(rtif::HOLD_SWITCHES |
+                                          rtif::HOLD_POTS | rtif::HOLD_LUA));
+#endif
 }

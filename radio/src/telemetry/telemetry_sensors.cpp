@@ -551,6 +551,23 @@ int lastUsedTelemetryIndex()
   return -1;
 }
 
+#if defined(RTIF_ROLE_UI)
+// Only a script sets values here. The RT stores the value, the mirror returns
+// it.
+static void requestValue(uint8_t index, uint16_t id, uint8_t subId,
+                         uint8_t instance, int32_t value, uint8_t unit,
+                         uint8_t prec)
+{
+  rtifUiTelemValue({rtif::CMD_TELEM_VALUE, 0, index, id, subId, instance, value,
+                    unit, prec});
+}
+
+static void requestValue(uint8_t, uint16_t, uint8_t, uint8_t, const char*,
+                         uint8_t, uint8_t)
+{
+}
+#endif
+
 // Name, unit and other defaults of a new sensor. False: the protocol has none.
 bool sensorSetDefault(TelemetryProtocol protocol, int index, uint16_t id,
                       uint8_t subId, uint8_t instance)
@@ -639,7 +656,11 @@ int setTelemetryValue(TelemetryProtocol protocol, uint16_t id, uint8_t subId,
         (telemetrySensor.isSameInstance(protocol, instance) ||
          g_model.ignoreSensorIds)) {
 
+#if defined(RTIF_ROLE_UI)
+      requestValue(index, id, subId, instance, value, unit, prec);
+#else
       telemetryItems[index].setValue(telemetrySensor, value, unit, prec);
+#endif
       sensorFound = true;
       // we continue search here, because sensors can share the same id and
       // instance

@@ -28,6 +28,7 @@
 #include "getset_helpers.h"
 #include "hal/adc_driver.h"
 #include "hal/switch_driver.h"
+#include "messaging.h"
 #include "numberedit.h"
 #include "strhelpers.h"
 #include "toggleswitch.h"
@@ -61,6 +62,11 @@ class SwitchWarnMatrix : public ButtonMatrix
     setHeight((rows * SW_BTN_H) + PAD_SMALL);
 
     padAll(PAD_SMALL);
+
+#if defined(RTIF_ROLE_UI)
+    // The RT stores the positions after a long press
+    refreshMsg.subscribe(Messaging::REFRESH, [=](uint32_t) { setAllState(); });
+#endif
   }
 
   void onPress(uint8_t btn_id) override
@@ -108,6 +114,9 @@ class SwitchWarnMatrix : public ButtonMatrix
  private:
   uint8_t sw_idx[MAX_SWITCHES];
   bool longPress = false;
+#if defined(RTIF_ROLE_UI)
+  Messaging refreshMsg;
+#endif
 
   void setAllState()
   {

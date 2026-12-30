@@ -502,6 +502,13 @@ PACK(typedef struct {
   uint16_t duration:15;
 }) ls_stay_struct;
 
+#if defined(RTIF_ROLE_UI)
+void setLogicalSwitchState(uint8_t idx, bool state)
+{
+  lswFm[mixerCurrentFlightMode].lsw[idx].state = state;
+}
+#endif
+
 bool getLSStickyState(uint8_t idx)
 {
   return lswFm[mixerCurrentFlightMode].lsw[idx].lastValue & 1;
@@ -901,6 +908,7 @@ swsrc_t getMovedSwitch()
   return result;
 }
 
+#if !defined(RTIF_ROLE_UI)
 bool isSwitchWarningRequired(uint16_t &bad_pots)
 {
 #if !defined(RTIF_ROLE_RT)  // housekeeping or the mixer has sampled the inputs
@@ -938,6 +946,7 @@ bool isSwitchWarningRequired(uint16_t &bad_pots)
 
   return warn;
 }
+#endif // !RTIF_ROLE_UI
 
 #if defined(COLORLCD)
 #include "switch_warn_dialog.h"
@@ -953,6 +962,14 @@ void checkSwitches()
     return dialog->deleted();
   });
   LED_ERROR_END();
+
+#if defined(RTIF_ROLE_UI)
+  // Only the user releases these holds, not a lost link or the end of the
+  // program
+  const uint8_t holds = rtifUiHolds() & (rtif::HOLD_SWITCHES | rtif::HOLD_POTS);
+  if (holds && dialog->deleted() && !dialog->conditionEnded())
+    rtifUiRequest(rtif::CMD_STARTUP_ACK, holds);
+#endif
 }
 #elif defined(GUI)
 
@@ -1235,6 +1252,9 @@ void logicalSwitchesCopyState(uint8_t src, uint8_t dst)
 
 void setAllPreflightSwitchStates()
 {
+#if defined(RTIF_ROLE_UI)
+  rtifUiCapturePreflight();
+#else
   getMovedSwitch();
   // Mask switches enabled for warnings
   swarnstate_t sw_mask = 0;
@@ -1247,4 +1267,5 @@ void setAllPreflightSwitchStates()
   AUDIO_WARNING1();
   RTIF_PATCH(RTIF_TARGET_MODEL, &g_model.switchWarning, sizeof(g_model.switchWarning));
   storageDirty(EE_MODEL);
+#endif
 }
