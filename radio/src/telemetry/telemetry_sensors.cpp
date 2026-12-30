@@ -655,6 +655,7 @@ int setTelemetryValue(TelemetryProtocol protocol, uint16_t id, uint8_t subId,
     // Else a script initializes it by calling a function. This drops the first
     // value.
     if (!sensorSetDefault(protocol, index, id, subId, instance)) return index;
+    RTIF_SENSOR_CREATED(index, protocol);
     telemetryItems[index].setValue(g_model.telemetrySensors[index], value, unit, prec);
     return index;
   }
@@ -662,7 +663,7 @@ int setTelemetryValue(TelemetryProtocol protocol, uint16_t id, uint8_t subId,
     allowNewSensors = false;
 #if !defined(COLORLCD)
     // Not safe on color LCD - handled in telemetry page instead
-    POPUP_WARNING(STR_TELEMETRYFULL);
+    RTIF_POPUP(RTIF_POPUP_TELEMETRY_FULL, POPUP_WARNING(STR_TELEMETRYFULL));
 #endif
     return -1;
   }

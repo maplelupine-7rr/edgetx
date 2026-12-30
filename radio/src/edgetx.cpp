@@ -1115,6 +1115,7 @@ void checkTrims()
 
     trimsDisplayTimer = 200; // 2 seconds
     trimsDisplayMask |= (1<<idx);
+    RTIF_TRIM_MOVED(idx);
 
 #if defined(GVARS)
     if (TRIM_REUSED(idx)) {
@@ -1432,6 +1433,7 @@ void copySticksToOffset(uint8_t ch)
   ld->offset = makeLimitNumVal(ld->revert ? -zero : zero);
 
   mixerTaskStart();
+  RTIF_PATCH(RTIF_TARGET_MODEL, ld, sizeof(LimitData));
   storageDirty(EE_MODEL);
 }
 
@@ -1459,6 +1461,7 @@ void copyTrimsToOffset(uint8_t ch)
   }
 
   mixerTaskStart();
+  RTIF_PATCH(RTIF_TARGET_MODEL, &g_model.limitData[ch], sizeof(LimitData));
   storageDirty(EE_MODEL);
 }
 
@@ -1479,6 +1482,7 @@ void copyMinMaxToOutputs(uint8_t ch)
   }
 
   mixerTaskStart();
+  RTIF_PATCH(RTIF_TARGET_MODEL, g_model.limitData, sizeof(g_model.limitData));
   storageDirty(EE_MODEL);
 }
 
@@ -1586,6 +1590,7 @@ void moveTrimsToOffsets() // copy state of 3 primary to subtrim
 
   mixerTaskStart();
 
+  RTIF_PATCH(RTIF_TARGET_MODEL, g_model.limitData, sizeof(g_model.limitData));
   storageDirty(EE_MODEL);
   AUDIO_WARNING2();
 }
