@@ -61,9 +61,12 @@ def build(cursor):
 def copy_decl(c, spelling):
     children = [ch for ch in c.get_children()]
     if c.type.get_array_size() > 0:
-        if c.type.get_array_element_type().spelling in structs:
+        # not the spelling of the type: some versions of libclang put the
+        # namespace into it
+        element = c.type.get_array_element_type().get_declaration().spelling
+        if element in structs:
             print("  for (int i=0; i<%d; i++) {" % c.type.get_array_size())
-            print("    copy%s(&dest->%s[i], &src->%s[i]);" % (c.type.get_array_element_type().spelling, spelling, spelling))
+            print("    copy%s(&dest->%s[i], &src->%s[i]);" % (element, spelling, spelling))
             print("  }")
         else:
             print("  memcpy(dest->%s, src->%s, sizeof(dest->%s));" % (spelling, spelling, spelling))
