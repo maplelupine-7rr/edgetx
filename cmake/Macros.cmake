@@ -74,6 +74,7 @@ function(GenerateDatacopy source output)
   set(GEN_DATACOPY_DEPEND
     ${CMAKE_CURRENT_SOURCE_DIR}/${source} ${GEN_DATACOPY}
     ${RADIO_DIRECTORY}/src/data_layout.h
+    ${RADIO_DIRECTORY}/src/rtif/split_profile_v1.h
     ${CMAKE_CURRENT_BINARY_DIR}/hal_settings.h)
 
   # Fetch defines / include directories in use

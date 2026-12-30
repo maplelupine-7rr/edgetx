@@ -72,6 +72,17 @@
   #define NOBACKUP(...)                __VA_ARGS__
 #endif
 
+// The RT image is the part of the data that the RT of a split radio needs. The
+// RT has no other layout; a UI build gets it as RtImg:: (rtif/rt_image.h). A
+// field is UIONLY if no source file of the RT uses it. Single flags in a bit
+// field stay, removing them saves nothing.
+#if defined(RTIF_IMAGE)
+  #define RT_IMAGE_LAYOUT
+  #define UIONLY(...)
+#else
+  #define UIONLY(...)                  __VA_ARGS__
+#endif
+
 #include "storage/yaml/yaml_defs.h"
 
 PACK(union SourceNumVal {
@@ -193,7 +204,7 @@ PACK(struct MixData {
   uint8_t  delayDown;
   uint8_t  speedUp;
   uint8_t  speedDown;
-  NOBACKUP(char name[LEN_EXPOMIX_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_EXPOMIX_NAME]));
 });
 
 /*
@@ -215,7 +226,7 @@ PACK(struct ExpoData {
   CurveRef curve;
   uint8_t  chn:5;
   uint8_t  spare:3 SKIP;
-  NOBACKUP(char name[LEN_EXPOMIX_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_EXPOMIX_NAME]));
 });
 
 /*
@@ -230,7 +241,7 @@ PACK(struct LimitData {
   uint16_t symetrical:1;
   uint16_t revert:1;
   int8_t curve;
-  NOBACKUP(char name[LEN_CHANNEL_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_CHANNEL_NAME]));
 });
 
 /*
@@ -296,7 +307,7 @@ PACK(struct trim_t {
 
 PACK(struct FlightModeData {
   trim_t trim[MAX_TRIMS];
-  NOBACKUP(char name[LEN_FLIGHT_MODE_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_FLIGHT_MODE_NAME]));
   // swtch of phase[0] is not used
   int16_t swtch:10 ENUM(SwitchSources) CUST(r_swtchSrc,w_swtchSrc);
   int16_t spare:6 SKIP;
@@ -313,7 +324,7 @@ PACK(struct CurveHeader {
   uint8_t type:1;
   uint8_t smooth:1;
   int8_t  points:6;   // describes number of points - 5
-  NOBACKUP(char name[LEN_CURVE_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_CURVE_NAME]));
 });
 
 /*
@@ -321,7 +332,7 @@ PACK(struct CurveHeader {
  */
 
 PACK(struct GVarData {
-  NOBACKUP(char name[LEN_GVAR_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_GVAR_NAME]));
   uint32_t min:12;
   uint32_t max:12;
   uint32_t popup:1;
@@ -346,7 +357,7 @@ PACK(struct TimerData {
   uint8_t  showElapsed:1;
   uint8_t  extraHaptic:1;
   uint8_t  spare:6 SKIP;
-  NOBACKUP(char name[LEN_TIMER_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_TIMER_NAME]));
 });
 
 /*
@@ -490,11 +501,15 @@ PACK(struct TelemetrySensor {
     uint8_t instance;
     NOBACKUP(uint8_t formula ENUM(TelemetrySensorFormula));
   } NAME(id2) FUNC(select_id2);
-  NOBACKUP(char label[TELEM_LABEL_LEN]); // user defined label
+  NOBACKUP(UIONLY(char label[TELEM_LABEL_LEN])); // user defined label
   uint8_t  subId;
   uint8_t  type:1 ENUM(TelemetrySensorType); // 0=custom / 1=calculated
                    // user can choose what unit to display each value in
+#if defined(RT_IMAGE_LAYOUT)
+  uint8_t  inUse:1; // the sensor has a label
+#else
   uint8_t  spare1:1 SKIP;
+#endif
   uint8_t  unit:6;
   uint8_t  prec:2;
   uint8_t  autoOffset:1;
@@ -582,7 +597,11 @@ PACK(struct ModuleData {
   uint8_t subType:4 SKIP;
 
   union {
+#if defined(RT_IMAGE_LAYOUT)
+    uint8_t raw[7]; // the largest member without receiverName
+#else
     uint8_t raw[PXX2_MAX_RECEIVERS_PER_MODULE * PXX2_LEN_RX_NAME + 1];
+#endif
     NOBACKUP(PpmModule ppm);
     NOBACKUP(struct {
       uint8_t rfProtocol SKIP;
@@ -612,7 +631,7 @@ PACK(struct ModuleData {
     NOBACKUP(struct {
       uint8_t receivers:7; // 4 bits spare
       uint8_t racingMode:1;
-      char receiverName[PXX2_MAX_RECEIVERS_PER_MODULE][PXX2_LEN_RX_NAME];
+      UIONLY(char receiverName[PXX2_MAX_RECEIVERS_PER_MODULE][PXX2_LEN_RX_NAME];)
     } pxx2);
     NOBACKUP(struct {
       uint8_t rx_id[4];
@@ -660,23 +679,28 @@ PACK(struct ModuleData {
   })
 });
 
+#if defined(RT_IMAGE_LAYOUT)
+static_assert(sizeof(ModuleData) == 4 + sizeof(ModuleData::raw),
+              "ModuleData::raw must cover the largest member");
+#endif
+
 /*
  * Model structure
  */
 
 #if LEN_BITMAP_NAME > 0
-#define MODEL_HEADER_BITMAP_FIELD      NOBACKUP(char bitmap[LEN_BITMAP_NAME]);
+#define MODEL_HEADER_BITMAP_FIELD      NOBACKUP(UIONLY(char bitmap[LEN_BITMAP_NAME]));
 #else
 #define MODEL_HEADER_BITMAP_FIELD
 #endif
 
 
 PACK(struct ModelHeader {
-  char      name[LEN_MODEL_NAME]; // must be first for eeLoadModelName
+  UIONLY(char name[LEN_MODEL_NAME]); // must be first for eeLoadModelName
   uint8_t   modelId[NUM_MODULES];
   MODEL_HEADER_BITMAP_FIELD
 #if defined(STORAGE_MODELSLIST)
-  char      labels[LABELS_LENGTH + 1];  // alow null terminator
+  UIONLY(char labels[LABELS_LENGTH + 1]);  // alow null terminator
 #endif
 });
 
@@ -704,13 +728,6 @@ static_assert(sizeof(potwarnen_t) * 8 >= MAX_POTS,
   #define TOPBAR_DATA
 #endif
 
-#if defined(PCBHORUS) || defined(PCBTARANIS) || defined(PCBPL18) || defined(PCBST16) || defined(PCBC14)
-  #define SCRIPT_DATA \
-    NOBACKUP(ScriptData scriptsData[MAX_SCRIPTS]);
-#else
-  #define SCRIPT_DATA
-#endif
-
 struct RGBLedColor {
   uint8_t r;
   uint8_t g;
@@ -735,7 +752,7 @@ enum booleanEnum {
 
 PACK(struct customSwitch {
   CUST_IDX(sw, cfs_idx_read, cfs_idx_write);
-  NOBACKUP(char name[LEN_SWITCH_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_SWITCH_NAME]));
   uint8_t type:3 ENUM(SwitchConfig);
 #if DATA_FUNCTION_SWITCH_GROUPS > 3
   uint8_t group:3;
@@ -763,6 +780,11 @@ PACK(struct customSwitch {
 #endif
 
 #if defined(DATA_FUNCTION_SWITCHES)
+#if defined(DATA_SPLIT)
+  #define CFS_IS_ACTIVE cfsIsActive
+#else
+  #define CFS_IS_ACTIVE isAlwaysActive
+#endif
 #if defined(DATA_FUNCTION_SWITCHES_RGB_LEDS)
   #define FUNCTION_SWITCHS_RGB_LEDS_FIELDS \
     CUST_ARRAY(functionSwitchLedONColor, struct_cfsOnColorConfig, NUM_FUNCTIONS_SWITCHES, nullptr); \
@@ -777,7 +799,7 @@ PACK(struct customSwitch {
     CUST_ATTR(functionSwitchLogicalState, r_functionSwitchLogicalState, nullptr); \
     CUST_ARRAY(switchNames, struct_cfsNameConfig, NUM_FUNCTIONS_SWITCHES, nullptr); \
     FUNCTION_SWITCHS_RGB_LEDS_FIELDS \
-    customSwitch customSwitches[DATA_FUNCTION_SWITCHES] FUNC(isAlwaysActive) NO_IDX; \
+    customSwitch customSwitches[DATA_FUNCTION_SWITCHES] FUNC(CFS_IS_ACTIVE) NO_IDX; \
     uint8_t cfsGroupOn ARRAY(1, struct_cfsGroupOn, cfsGroupIsActive); \
     NOBACKUP(uint8_t sfPushState) SKIP;
 #else
@@ -848,6 +870,32 @@ struct UserData {
 #endif
 };
 
+#if defined(DATA_SPLIT)
+/*
+ * Lua script outputs while the UI, which runs the scripts, does not send them
+ */
+
+enum LuaFallbackMode {
+  LUA_FALLBACK_HOLD,   // keep the last output
+  LUA_FALLBACK_VALUE,  // use the value below
+};
+
+PACK(struct LuaFallbackData {
+  int16_t  value:12;
+  uint16_t mode:1 ENUM(LuaFallbackMode);
+  uint16_t throttle:1 SKIP; // only in the RT image: a throttle needs the script
+  uint16_t spare:2 SKIP;
+});
+
+PACK(struct ScriptFallbackData {
+  LuaFallbackData outputs[MAX_SCRIPT_OUTPUTS];
+});
+
+PACK(struct ModelDataSplitExt {
+  ScriptFallbackData scripts[MAX_SCRIPTS];
+});
+#endif
+
 PACK(struct ModelData {
   // Must match start of PartialModel
   CUST_ATTR(semver,nullptr,w_semver);
@@ -912,9 +960,9 @@ PACK(struct ModelData {
   int16_t failsafeChannels[MAX_OUTPUT_CHANNELS];
   TrainerModuleData trainerData;
 
-  SCRIPT_DATA
+  NOBACKUP(UIONLY(ScriptData scriptsData[MAX_SCRIPTS]));
 
-  NOBACKUP(char inputNames[MAX_INPUTS][LEN_INPUT_NAME]);
+  NOBACKUP(UIONLY(char inputNames[MAX_INPUTS][LEN_INPUT_NAME]));
   NOBACKUP(potwarnen_t potsWarnEnabled);
   NOBACKUP(int8_t potsWarnPosition[MAX_POTS]);
 
@@ -924,11 +972,11 @@ PACK(struct ModelData {
 
 #if defined(DATA_COLORLCD)
 #if defined(YAML_GENERATOR)
-  NOBACKUP(CustomScreenData screenData[MAX_CUSTOM_SCREENS]) FUNC(screen_is_active);
-  NOBACKUP(TopBarPersistentData topbarData) FUNC(isAlwaysActive);
+  NOBACKUP(UIONLY(CustomScreenData screenData[MAX_CUSTOM_SCREENS] FUNC(screen_is_active)));
+  NOBACKUP(UIONLY(TopBarPersistentData topbarData FUNC(isAlwaysActive)));
 #endif
-  NOBACKUP(uint8_t topbarWidgetWidth[MAX_TOPBAR_ZONES]);
-  NOBACKUP(uint8_t view);
+  NOBACKUP(UIONLY(uint8_t topbarWidgetWidth[DATA_TOPBAR_ZONES]));
+  NOBACKUP(UIONLY(uint8_t view));
 
   void resetScreenData();
   const char* getScreenLayoutId(int screenNum);
@@ -978,6 +1026,10 @@ PACK(struct ModelData {
   NOBACKUP(uint8_t usbJoystickIfMode:3 ENUM(USBJoystickIfMode));
   NOBACKUP(uint8_t usbJoystickCircularCut:4);
   NOBACKUP(USBJoystickChData usbJoystickCh[USBJ_MAX_JOYSTICK_CHANNELS]);
+
+#if defined(DATA_SPLIT)
+  NOBACKUP(ModelDataSplitExt splitExt);
+#endif
 
   // Radio level tabs control (model settings)
 #if defined(DATA_COLORLCD)
@@ -1092,9 +1144,9 @@ PACK(struct TrainerData {
 
 #if defined(DATA_COLORLCD)
   #define EXTRA_GENERAL_FIELDS \
-    NOBACKUP(char currModelFilename[LEN_MODEL_FILENAME+1]); \
+    NOBACKUP(UIONLY(char currModelFilename[LEN_MODEL_FILENAME+1])); \
     NOBACKUP(uint8_t blOffBright); \
-    NOBACKUP(char bluetoothName[LEN_BLUETOOTH_NAME]);
+    NOBACKUP(UIONLY(char bluetoothName[LEN_BLUETOOTH_NAME]));
 #else
   #define EXTRA_GENERAL_FIELDS \
     uint8_t  backlightColor; \
@@ -1103,7 +1155,7 @@ PACK(struct TrainerData {
 
 PACK(struct switchDef {
   CUST_IDX(sw, sw_idx_read, sw_idx_write);
-  NOBACKUP(char name[LEN_SWITCH_NAME]);
+  NOBACKUP(UIONLY(char name[LEN_SWITCH_NAME]));
   uint8_t type:3 ENUM(SwitchConfig);
 #if defined(DATA_FUNCTION_SWITCHES)
   uint8_t start:2 ENUM(fsStartPositionType) FUNC(switch_is_cfs);
@@ -1160,7 +1212,7 @@ PACK(struct RadioData {
   NOBACKUP(uint8_t dontPlayHello:1);
   uint8_t internalModule ENUM(ModuleType);
   NOBACKUP(TrainerData trainer);
-  NOBACKUP(uint8_t view);            // index of view in main screen
+  NOBACKUP(UIONLY(uint8_t view));            // index of view in main screen
   NOBACKUP(int8_t buzzerModeSkip:2 SKIP); // 2 bits for alignment
   NOBACKUP(uint8_t fai:1);
   NOBACKUP(int8_t beepMode:2 ENUM(BeeperMode) CUST(r_beeperMode,w_beeperMode));
@@ -1184,13 +1236,13 @@ PACK(struct RadioData {
   NOBACKUP(int8_t hapticStrength:3 CUST(r_5pos,w_5pos));
   NOBACKUP(uint8_t gpsFormat:1);
   NOBACKUP(uint8_t  audioMuteEnable:1);
-  NOBACKUP(uint8_t speakerPitch CUST(r_spPitch,w_spPitch));
-  NOBACKUP(int8_t speakerVolume CUST(r_vol,w_vol));
+  NOBACKUP(UIONLY(uint8_t speakerPitch CUST(r_spPitch,w_spPitch)));
+  NOBACKUP(UIONLY(int8_t speakerVolume CUST(r_vol,w_vol)));
   NOBACKUP(int8_t vBatMin CUST(r_vbat_min,w_vbat_min));
   NOBACKUP(int8_t vBatMax CUST(r_vbat_max,w_vbat_max));
 
   NOBACKUP(uint8_t  backlightBright);
-  NOBACKUP(uint32_t globalTimer);
+  NOBACKUP(UIONLY(uint32_t globalTimer));
   NOBACKUP(uint8_t  bluetoothBaudrate:4);
   NOBACKUP(uint8_t  bluetoothMode:4 ENUM(BluetoothModes));
 
@@ -1206,12 +1258,12 @@ PACK(struct RadioData {
   NOBACKUP(uint8_t  jackMode:2);
   NOBACKUP(uint8_t  sportUpdatePower:1 SKIP);
 
-  NOBACKUP(char     ttsLanguage[2]);
-  NOBACKUP(char     uiLanguage[2]);
-  NOBACKUP(int8_t   beepVolume:4 CUST(r_5pos,w_5pos));
-  NOBACKUP(int8_t   wavVolume:4 CUST(r_5pos,w_5pos));
-  NOBACKUP(int8_t   varioVolume:4 CUST(r_5pos,w_5pos));
-  NOBACKUP(int8_t   backgroundVolume:4 CUST(r_5pos,w_5pos));
+  NOBACKUP(UIONLY(char     ttsLanguage[2]));
+  NOBACKUP(UIONLY(char     uiLanguage[2]));
+  NOBACKUP(UIONLY(int8_t   beepVolume:4 CUST(r_5pos,w_5pos)));
+  NOBACKUP(UIONLY(int8_t   wavVolume:4 CUST(r_5pos,w_5pos)));
+  NOBACKUP(UIONLY(int8_t   varioVolume:4 CUST(r_5pos,w_5pos)));
+  NOBACKUP(UIONLY(int8_t   backgroundVolume:4 CUST(r_5pos,w_5pos)));
   NOBACKUP(int8_t   varioPitch CUST(r_vPitch,w_vPitch));
   NOBACKUP(int8_t   varioRange CUST(r_vPitch,w_vPitch));
   NOBACKUP(int8_t   varioRepeat);
@@ -1227,6 +1279,9 @@ PACK(struct RadioData {
   potconfig_t potsConfig ARRAY(4,struct_potConfig,nullptr);
   switchDef switchConfig[MAX_SWITCHES] FUNC(switchIsActive) NO_IDX;
   CUST_ARRAY(flexSwitches, struct_flexSwitch, MAX_FLEX_SWITCHES, flex_sw_valid);
+#if defined(RT_IMAGE_LAYOUT)
+  uint8_t flexSwitchInputs[DATA_FLEX_SWITCHES]; // pot index, 0xFF = none
+#endif
 
   EXTRA_GENERAL_FIELDS
 
@@ -1254,7 +1309,7 @@ PACK(struct RadioData {
 #endif
 
 #if defined(DATA_COLORLCD)
-  NOBACKUP(char selectedTheme[SELECTED_THEME_NAME_LEN]);
+  NOBACKUP(UIONLY(char selectedTheme[SELECTED_THEME_NAME_LEN]));
 #endif
 
   NOBACKUP(int16_t backlightSrc:10 CUST(r_mixSrcRawEx,w_mixSrcRawEx));
@@ -1318,7 +1373,7 @@ PACK(struct RadioData {
 
   NOBACKUP(uint8_t pwrOffIfInactive);
 
-#if defined(STATUS_LED_SETTINGS)
+#if defined(STATUS_LED_SETTINGS) || defined(DATA_SPLIT)
   NOBACKUP(uint8_t statusLedError:2 ENUM(StatusLedColor));
   NOBACKUP(uint8_t statusLedReady:2 ENUM(StatusLedColor));
   NOBACKUP(uint8_t statusLedEmit:2 ENUM(StatusLedColor));
@@ -1333,8 +1388,8 @@ PACK(struct RadioData {
 #endif
 
 #if defined(DATA_COLORLCD)
-  NOBACKUP(KeyShortcut keyShortcuts[MAX_KEY_SHORTCUTS]);
-  NOBACKUP(QMFavorite qmFavorites[MAX_QM_FAVORITES]);
+  NOBACKUP(UIONLY(KeyShortcut keyShortcuts[MAX_KEY_SHORTCUTS]));
+  NOBACKUP(UIONLY(QMFavorite qmFavorites[MAX_QM_FAVORITES]));
 #endif
 
   NOBACKUP(uint8_t getBrightness() const
@@ -1386,3 +1441,5 @@ PACK(struct RadioData {
 #undef CUSTOM_SCREENS_DATA
 #undef EXTRA_GENERAL_FIELDS
 #undef NOBACKUP
+#undef UIONLY
+#undef RT_IMAGE_LAYOUT

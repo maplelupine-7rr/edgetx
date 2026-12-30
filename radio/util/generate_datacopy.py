@@ -9,6 +9,7 @@ import os
 
 structs = []
 extrastructs = []
+nocopy = set()  # "<struct>.<field>": fields that build_struct() leaves out
 
 def valid_spelling(spelling):
     return spelling and not spelling.startswith("(")
@@ -37,7 +38,7 @@ def build_struct(cursor, anonymousUnion=False):
                         copy_decl(uc, uc.spelling)
                         copied_union_member = True
 
-        elif c.kind == clang.cindex.CursorKind.FIELD_DECL:
+        elif c.kind == clang.cindex.CursorKind.FIELD_DECL and cursor.spelling + "." + c.spelling not in nocopy:
             copy_decl(c, c.spelling)
 
     if not anonymousUnion:
@@ -50,12 +51,16 @@ def build(cursor):
         if c.location.file.name == sys.argv[1]:
             if c.kind == clang.cindex.CursorKind.STRUCT_DECL:
                 build_struct(c)
+    build_extra_structs()
+
+    return result
+
+
+def build_extra_structs():
     for c, spelling in extrastructs:
         print("template <class A, class B>\nvoid copy%s(A * dest, B * src)\n{" % spelling)
         build_struct(c, True)
         print("}\n")
-
-    return result
 
 
 def copy_decl(c, spelling):
@@ -69,7 +74,7 @@ def copy_decl(c, spelling):
             print("    copy%s(&dest->%s[i], &src->%s[i]);" % (element, spelling, spelling))
             print("  }")
         else:
-            print("  memcpy(dest->%s, src->%s, sizeof(dest->%s));" % (spelling, spelling, spelling))
+            print("  memcpy(dest->%s, src->%s, %d);" % (spelling, spelling, c.type.get_size()))
     elif len(children) == 1 and children[0].kind == clang.cindex.CursorKind.STRUCT_DECL and not valid_spelling(children[0].spelling):
         # inline declared structs
         if valid_spelling(c.semantic_parent.spelling):
