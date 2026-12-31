@@ -49,8 +49,6 @@ void logicalSwitchesCopyState(uint8_t src, uint8_t dst);
 void logicalSwitchesReset();
 void logicalSwitchesTimerTick();
 
-// Compares the positions that isSwitchWarningRequired() has read
-bool isAnySwitchWrong();
 bool isSwitchWarningRequired(uint16_t &bad_pots);
 
 void getSwitchesPosition(bool startup);

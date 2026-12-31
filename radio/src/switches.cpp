@@ -901,18 +901,6 @@ swsrc_t getMovedSwitch()
   return result;
 }
 
-bool isAnySwitchWrong()
-{
-  for (int i = 0; i < switchGetMaxAllSwitches(); i++) {
-    if (SWITCH_WARNING_ALLOWED(i)) {
-      uint8_t warnState = g_model.getSwitchWarning(i);
-      if (warnState && warnState != g_model.getSwitchStateForWarning(i))
-        return true;
-    }
-  }
-  return false;
-}
-
 bool isSwitchWarningRequired(uint16_t &bad_pots)
 {
 #if !defined(RTIF_ROLE_RT)  // housekeeping or the mixer has sampled the inputs
@@ -920,7 +908,18 @@ bool isSwitchWarningRequired(uint16_t &bad_pots)
 #endif
   getMovedSwitch();
 
-  bool warn = isAnySwitchWrong();
+  bool warn = false;
+  for (int i = 0; i < switchGetMaxAllSwitches(); i++) {
+    if (SWITCH_WARNING_ALLOWED(i)) {
+      uint8_t warnState = g_model.getSwitchWarning(i);
+      if (warnState) {
+        swarnstate_t swState = g_model.getSwitchStateForWarning(i);
+        if (warnState != swState) {
+          warn = true;
+        }
+      }
+    }
+  }
 
   if (g_model.potsWarnMode) {
 #if !defined(RTIF_ROLE_RT)
