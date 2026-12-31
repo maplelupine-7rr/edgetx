@@ -949,8 +949,7 @@ static const struct YamlNode struct_LuaFallbackData[] = {
   YAML_IDX,
   YAML_SIGNED( "value", 12 ),
   YAML_ENUM("mode", 1, enum_LuaFallbackMode, NULL),
-  YAML_PADDING( 1 ),
-  YAML_PADDING( 2 ),
+  YAML_PADDING( 3 ),
   YAML_END
 };
 static const struct YamlNode struct_ScriptFallbackData[] = {

@@ -382,8 +382,7 @@ RT_IMAGE_FIELD(ModelDataSplitExt, scripts, 0, 108);
 RT_IMAGE_FIELD(ScriptFallbackData, outputs, 0, 12);
 RT_IMAGE_BITS(LuaFallbackData, value, 12);  // bit 0
 RT_IMAGE_BITS(LuaFallbackData, mode, 1);  // bit 12
-RT_IMAGE_BITS(LuaFallbackData, throttle, 1);  // bit 13
-RT_IMAGE_BITS(LuaFallbackData, spare, 2);  // bit 14
+RT_IMAGE_BITS(LuaFallbackData, spare, 3);  // bit 13
 static_assert(sizeof(LuaFallbackData) == 2, RT_IMAGE_LAYOUT_ERROR);
 static_assert(sizeof(ScriptFallbackData) == 12, RT_IMAGE_LAYOUT_ERROR);
 static_assert(sizeof(ModelDataSplitExt) == 108, RT_IMAGE_LAYOUT_ERROR);

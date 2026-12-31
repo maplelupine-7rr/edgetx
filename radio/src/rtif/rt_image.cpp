@@ -295,12 +295,6 @@ void copyToRt(ModelData& image, const ::ModelData& data)
 {
   memset(&image, 0, sizeof(image));
   copyModelData(&image, &data);
-  const uint64_t throttle = luaThrottleOutputs(data);
-  for (int i = 0; i < MAX_SCRIPTS * MAX_SCRIPT_OUTPUTS; i++) {
-    LuaFallbackData& f = image.splitExt.scripts[i / MAX_SCRIPT_OUTPUTS]
-                             .outputs[i % MAX_SCRIPT_OUTPUTS];
-    f.throttle = f.mode == LUA_FALLBACK_HOLD && throttle >> i & 1;
-  }
   // the RT has no labels
   for (int i = 0; i < MAX_TELEMETRY_SENSORS; i++)
     image.telemetrySensors[i].inUse = data.telemetrySensors[i].isAvailable();

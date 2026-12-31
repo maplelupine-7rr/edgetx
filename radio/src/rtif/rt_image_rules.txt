@@ -277,7 +277,6 @@ USBJoystickChData.btn_num: any
 USBJoystickChData.switch_npos: any
 LuaFallbackData.value: absMax(v, 1024)
 LuaFallbackData.mode: any
-LuaFallbackData.throttle: any
 LuaFallbackData.spare: any
 ModelData.radioThemesDisabled: v <= OVERRIDE_ON
 ModelData.radioGFDisabled: v <= OVERRIDE_ON
@@ -403,7 +402,6 @@ mask customSwitch.state: always
 mask ModelData.sfPushState: always
 mask CustomFunctionData.all.val2: d.func == FUNC_PUSH_CUST_SWITCH
 nocopy TelemetrySensor.inUse
-nocopy LuaFallbackData.throttle
 nocopy RadioData.flexSwitchInputs
 
 # used by rt_image.cpp

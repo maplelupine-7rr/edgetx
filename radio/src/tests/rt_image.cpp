@@ -681,10 +681,6 @@ TEST_F(RtImageTest, roundTripOfModel)
     RtImg::copyToRt(back, to.data);
     for (int i = 0; i < MAX_TELEMETRY_SENSORS; i++)
       back.telemetrySensors[i].inUse = model.telemetrySensors[i].inUse;
-    for (int i = 0; i < MAX_SCRIPTS; i++)
-      for (int j = 0; j < MAX_SCRIPT_OUTPUTS; j++)
-        back.splitExt.scripts[i].outputs[j].throttle =
-            model.splitExt.scripts[i].outputs[j].throttle;
     EXPECT_EQ(0, memcmp(&model, &back, sizeof(model)));
   }
 }
@@ -921,35 +917,6 @@ TEST_F(LuaThrottleTest, channelsThatUseEachOther)
   mix(3, ch(2));
   mix(3, lua(4));
   EXPECT_EQ(outputs(), bit(lua(4)));
-}
-
-TEST_F(LuaThrottleTest, markInTheImage)
-{
-  mix(2, thr);
-  mix(2, lua(1, 2));
-  mix(3, lua(1, 3));
-  auto marked = [&](int output) {
-    return (bool)model.splitExt.scripts[1].outputs[output].throttle;
-  };
-  RtImg::copyToRt(model, g_model);
-  const uint32_t crc = RtImg::rtImageCrc(model);
-  EXPECT_TRUE(marked(2));
-  EXPECT_FALSE(marked(3));
-  EXPECT_EQ(-1, RtImg::rtImageValidate(model));
-
-  // The UI does not take it over
-  static ::ModelData data;
-  memclear(&data, sizeof(data));
-  RtImg::copyFromRt(data, model);
-  EXPECT_FALSE(data.splitExt.scripts[1].outputs[2].throttle);
-
-  // It is part of the comparison
-  model.splitExt.scripts[1].outputs[2].throttle = 0;
-  EXPECT_NE(crc, RtImg::rtImageCrc(model));
-
-  g_model.splitExt.scripts[1].outputs[2].mode = LUA_FALLBACK_VALUE;
-  RtImg::copyToRt(model, g_model);
-  EXPECT_FALSE(marked(2));
 }
 
 TEST_F(RtImageTest, flexSwitches)

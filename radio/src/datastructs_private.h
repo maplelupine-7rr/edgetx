@@ -883,8 +883,7 @@ enum LuaFallbackMode {
 PACK(struct LuaFallbackData {
   int16_t  value:12;
   uint16_t mode:1 ENUM(LuaFallbackMode);
-  uint16_t throttle:1 SKIP; // only in the RT image: a throttle needs the script
-  uint16_t spare:2 SKIP;
+  uint16_t spare:3 SKIP;
 });
 
 PACK(struct ScriptFallbackData {
