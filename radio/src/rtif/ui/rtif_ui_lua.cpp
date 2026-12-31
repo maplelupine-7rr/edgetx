@@ -75,6 +75,23 @@ static uint8_t scriptState(uint8_t script)
   return haveRun >> script & 1 ? LUAMIX_OK : LUAMIX_NOT_RUN;
 }
 
+bool rtifUiUsesLua()
+{
+  if (luaState == INTERPRETER_PANIC) return false;
+  for (int i = 0; i < MAX_SCRIPTS; i++)
+    if (hasFile(i)) return true;
+  return false;
+}
+
+bool rtifUiWaitsForLua()
+{
+  if (!rtifUiUsesLua()) return false;
+  if (!scriptsLoaded) return true;
+  for (int i = 0; i < MAX_SCRIPTS; i++)
+    if (hasFile(i) && scriptState(i) == LUAMIX_NOT_RUN) return true;
+  return false;
+}
+
 // False while the UI does not know the outputs
 static bool isReady()
 {
@@ -143,5 +160,7 @@ void rtifUiLuaOutputs()
   evalNotice();
 }
 #else
+bool rtifUiUsesLua() { return false; }
+bool rtifUiWaitsForLua() { return false; }
 void rtifUiLuaOutputs() {}
 #endif

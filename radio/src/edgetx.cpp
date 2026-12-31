@@ -856,7 +856,7 @@ void checkAll(bool isBootCheck)
 {
   checkSDfreeStorage();
 
-#if !defined(RTIF_ROLE_UI)  // there the state of the RT opens the dialogs
+#if !defined(RTIF_ROLE_UI)  // there rtifUiEvalStart() does it
   // we don't check the throttle stick if the radio is not calibrated
   if (g_eeGeneral.chkSum == evalChkSum()) {
     checkThrottleStick();
@@ -932,7 +932,6 @@ void checkAll(bool isBootCheck)
 }
 #endif // GUI
 
-#if !defined(RTIF_ROLE_UI)
 bool isThrottleWarningAlertNeeded()
 {
   if (g_model.disableThrottleWarning) {
@@ -947,7 +946,7 @@ bool isThrottleWarningAlertNeeded()
     thr_src = throttleSource2Source(0);
   }
 
-#if !defined(RTIF_ROLE_RT)  // housekeeping or the mixer has just done it
+#if !defined(RTIF_SPLIT)  // the RT has just done it
   if (!mixerTaskRunning()) getADC();
   evalInputs(e_perout_mode_notrainer); // let do evalInputs do the job
 #endif
@@ -972,7 +971,6 @@ bool isThrottleWarningAlertNeeded()
 #endif
   }
 }
-#endif // !RTIF_ROLE_UI
 
 #if defined(COLORLCD)
 void checkThrottleStick()
@@ -1252,10 +1250,13 @@ void flightReset(uint8_t check)
 #if defined(RTIF_ROLE_UI)
   if (check) {
     // The RT does the other parts
-    rtifUiRequest(rtif::CMD_FLIGHT_RESET, check);
+    rtifUiFlightReset();
     START_SILENCE_PERIOD();
     RESET_THR_TRACE();
-    rtifUiRepeatWarnings();
+    if (rtifUiRfIsOn() && g_eeGeneral.chkSum == evalChkSum()) {
+      checkThrottleStick();
+      checkSwitches();
+    }
     checkAll();
     return;
   }

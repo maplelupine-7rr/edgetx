@@ -34,14 +34,6 @@ class SwitchWarnDialog : public FullScreenDialog
   std::string getName() const override { return "SwitchWarnDialog"; }
 #endif
 
-#if defined(RTIF_ROLE_UI)
-  // Closed by itself, not by the user
-  bool conditionEnded() const { return ended; }
-
- private:
-  bool ended = false;
-#endif
-
  protected:
   void checkEvents() override;
 };

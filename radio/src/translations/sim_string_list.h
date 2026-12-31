@@ -354,10 +354,6 @@
 #define STR_RF_OFF currentLangStrings->STR_RF_OFF
 #define STR_RF_OFF_NOT_CALIBRATED currentLangStrings->STR_RF_OFF_NOT_CALIBRATED
 #define STR_RF_OFF_SCRIPT currentLangStrings->STR_RF_OFF_SCRIPT
-#define STR_RF_OFF_SWITCHES currentLangStrings->STR_RF_OFF_SWITCHES
-#define STR_RF_OFF_THROTTLE currentLangStrings->STR_RF_OFF_THROTTLE
-#define STR_RF_SKIP_KEYS currentLangStrings->STR_RF_SKIP_KEYS
-#define STR_RT_FLASH_FAILED currentLangStrings->STR_RT_FLASH_FAILED
 #define STR_RT_FW_DIFFERS currentLangStrings->STR_RT_FW_DIFFERS
 #define STR_RT_LINK_LOST currentLangStrings->STR_RT_LINK_LOST
 #define STR_RT_NO_ANSWER currentLangStrings->STR_RT_NO_ANSWER

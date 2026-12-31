@@ -217,10 +217,11 @@ struct UiCompare : public UiRtSync {
     })) << rtHostStatus();
     // At its first run, a mixer counts the time since the start of the program,
     // but at most 2.55 s. The one of the RT has counted all of it. The other
-    // leaves out whole seconds. The counter of both starts at 10 ms.
-    ASSERT_LT(rfOnMs, 2550u);
+    // leaves out whole seconds. The counter of both starts at 10 ms. With mixer
+    // scripts, the RT starts later: then both leave out whole seconds.
+    const uint32_t phase = rfOnMs < 2550 ? 540 : rfOnMs % 1000;
     ASSERT_TRUE(
-        ui.runUntil(4000, [&] { return ms > 2550 && ms % 1000 == 540; }));
+        ui.runUntil(4000, [&] { return ms > 2550 && ms % 1000 == phase; }));
     reference.calls.push_back(testCall(TestCall::START_MIXER));
     ui.run(300);
     ASSERT_EQ(rtHostStarts, 1u);

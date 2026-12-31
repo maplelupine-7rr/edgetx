@@ -160,10 +160,12 @@ TEST_F(UiRequests, FlightResetShowsTheChecklistOnce)
 {
   std::ofstream(ui.dir() + "/MODELS/FIRST.txt") << "Check this";
   g_model.displayChecklist = 1;
+  rt.inputs = Inputs(false, false);
+  ui.run(100);
   lv_async_call([](void*) { flightReset(); }, nullptr);
   ui.run(1000);
   EXPECT_TRUE(uiShows("Check this"));
-  EXPECT_EQ(commands(), (std::vector<Bytes>{{CMD_FLIGHT_RESET, 1}}));
+  EXPECT_EQ(commands(), (std::vector<Bytes>{{CMD_FLIGHT_RESET}}));
 }
 
 // ---- Notices
@@ -202,50 +204,6 @@ TEST_F(UiRequests, NoticeWithoutALink)
   rt.alive = true;
   ui.run(1500);
   EXPECT_EQ(commands(), std::vector<Bytes>{});  // not sent later
-}
-
-TEST_F(UiRequests, NoticeIfTheFlashOfTheRtFails)
-{
-  const char* const text =
-      "Radio part: flash error. It may start with an older model";
-  // Also without a model in the RT
-  for (uint8_t flags : {(uint8_t)FAST_PULSES, (uint8_t)FAST_NO_MODEL}) {
-    SCOPED_TRACE(flags);
-    rt.fast.flags = flags;
-    reconnect();
-    ui.run(3000);
-    const std::string other = uiBanner();
-    const auto reportFlash = [&](bool failed) {
-      StSlow slow = {};
-      slow.flashErr = failed;
-      rt.send(MSG_ST_SLOW, slow);
-      ui.run(100);
-    };
-    reportFlash(false);
-    EXPECT_EQ(uiBanner(), other);
-    reportFlash(true);
-    EXPECT_EQ(uiBanner(), text);
-    ui.run(2500);
-    EXPECT_EQ(uiBanner(), text);
-    reportFlash(true);  // does not make it longer
-    ui.run(500);
-    EXPECT_EQ(uiBanner(), other);
-    reportFlash(true);
-    EXPECT_EQ(uiBanner(), other);
-    reconnect();
-    // Not in the place of another notice
-    rtifUiShowNotice("Another notice");
-    reportFlash(true);
-    ui.run(2500);
-    reportFlash(true);
-    EXPECT_EQ(uiBanner(), "Another notice");
-    ui.run(500);
-    reportFlash(true);
-    EXPECT_EQ(uiBanner(), text);
-    ui.run(3000);
-    reportFlash(true);
-    EXPECT_EQ(uiBanner(), other);
-  }
 }
 
 TEST_F(UiRequests, NotForAModelThatTheRtDoesNotHave)

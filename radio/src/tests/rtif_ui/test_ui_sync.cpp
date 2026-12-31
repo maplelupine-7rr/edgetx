@@ -99,15 +99,13 @@ TEST_F(UiSync, NoPushToAnRtThatHasAll)
   EXPECT_EQ(+rt.pushes.back().begin.patchSeqSeen, 77);
 }
 
-TEST_F(UiSync, ImagesFromTheFlashOrNoneCountAsNotConfirmed)
+TEST_F(UiSync, NoImageCountsAsNotConfirmed)
 {
   const struct {
     uint8_t flag;
     uint8_t target;
   } cases[] = {{SUMMARY_NO_RADIO, TARGET_RADIO},
-               {SUMMARY_FLASH_RADIO, TARGET_RADIO},
-               {SUMMARY_NO_MODEL, TARGET_MODEL},
-               {SUMMARY_FLASH_MODEL, TARGET_MODEL}};
+               {SUMMARY_NO_MODEL, TARGET_MODEL}};
   for (auto& c : cases) {
     rt.summary.flags = c.flag;
     newSession();
@@ -628,7 +626,7 @@ TEST(UiSyncStart, NoPushIfTheRtHasAll)
   ASSERT_TRUE(ui.startToMainView());
   ASSERT_EQ(switchGetFlexConfig_raw(0), 2);
   ASSERT_NE(uiLink.peer(), UiLink::PEER_UP);
-  rt.summary = {idOf(FIRST), uiModelCrc(), uiRadioCrc(), 0, 0, 0};
+  rt.summary = {idOf(FIRST), uiModelCrc(), uiRadioCrc(), 0, 0};
   rt.alive = true;
   EXPECT_TRUE(ui.runUntil(2000, rtifUiMirrorOpen));
   ui.run(1000);
@@ -696,16 +694,13 @@ TEST_F(UiSync, ThePreviousModelIsStillOnTheAir)
             "No answer from the radio part\nRadio part has the previous model");
   // Its RF is off, for a reason that the UI does not show
   rt.fast.flags = 0;
-  rt.fast.startupHold = HOLD_THROTTLE;
   ui.run(1300);
   EXPECT_EQ(uiBanner(),
             "No answer from the radio part\nRadio part has the previous model\n"
             "RF off");
-  EXPECT_FALSE(rtifUiHolds());
   // The RT has another model at first, but takes this one
   rt.pushResult = [](const FakeRt::Push&) { return SYNC_OK; };
   rt.fast.flags = FAST_PULSES;
-  rt.fast.startupHold = 0;
   newSession();
   ui.run(100);
   for (int i = 0; i < 30; i++) {

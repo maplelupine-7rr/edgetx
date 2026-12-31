@@ -77,7 +77,6 @@ static void startProgram()
   startMs = time_get_ms();
   const char* path = getenv("RT_HOST");
   const std::string noInit = rtHostMemory + "/noinit";
-  const std::string flash = rtHostMemory + "/flash";
   const std::string cause =
       std::to_string(rtHostOut.resetRequested  ? STEP_SOFTWARE
                      : rtHostOut.watchdogReset ? STEP_WATCHDOG
@@ -93,7 +92,7 @@ static void startProgram()
     if (rtHostMemory.empty())
       execl(path, path, nullptr);
     else
-      execl(path, path, noInit.c_str(), flash.c_str(), cause.c_str(), nullptr);
+      execl(path, path, noInit.c_str(), cause.c_str(), nullptr);
     _exit(127);
   }
   if (pid < 0) {

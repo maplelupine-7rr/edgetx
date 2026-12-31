@@ -28,6 +28,7 @@
 #include "edgetx.h"
 #include "filechoice.h"
 #include "gui/colorlcd/model/model_mixer_scripts.h"
+#include "gui/colorlcd/radio/radio_calibration.h"
 #include "lua/lua_api.h"
 #include "mainwindow.h"
 #include "numberedit.h"
@@ -52,9 +53,7 @@ constexpr int OTHER_CH = 6;  // output 1 of script 2, HOLD
 constexpr int THROTTLE_CH = 2;
 constexpr int CONFIGURED = -512;
 
-static const char LUA_BANNER[] =
-    "RF off: throttle script is not running\n"
-    "Skip keys: RF on, throttle may be at half";
+static const char LUA_BANNER[] = "RF off: waiting for a script";
 
 static int out(int ch) { return rtHostOut.channels[ch]; }
 
@@ -516,12 +515,12 @@ TEST_F(UiLuaMix, NothingOfTheOldModelDuringAChecklist)
   ASSERT_TRUE(ui.runUntil(3000, [] { return uiShows("Check this"); }));
   ASSERT_TRUE(ui.runUntil(2000, rtifUiMirrorOpen));
   ui.run(20);
-  EXPECT_TRUE(rtHostOut.pulses);
-  alwaysOut(0, CONFIGURED, 5000);
+  always(5000, [] { return !rtHostOut.pulses; });
   EXPECT_TRUE(uiShows("Check this"));
   input(0, -300);
   press(KEY_EXIT);
   ui.run(1000);
+  EXPECT_TRUE(rtHostOut.pulses);
   alwaysOut(-300, -300, 100);
 }
 
@@ -626,181 +625,255 @@ TEST_F(UiLuaMix, RtReturnsWithoutTheModel)
   EXPECT_EQ(out(HOLD_CH), 614);
 }
 
-// ---- RF waits for a script that controls the throttle
+// ---- RF waits for the first run of the scripts
 
-struct UiLuaHold : public UiLuaMix {
-  UiLuaHold()
+struct UiLuaStart : public UiLuaMix {
+  static constexpr int VALUE = 614;
+
+  UiLuaStart()
   {
-    model.mixes = {{THROTTLE_CH, "lua(0,0)"}, {HOLD_CH, "lua(0,0)"}};
     model.values = "";
+    script("fix", fixed());
+    script("late", fixed("for i = 1, 3000 do wait() end"));
+    model.files = {"fix"};
+  }
+
+  static std::string fixed(const std::string& init = "")
+  {
+    return "return {output={'one', 'two'}, init=function() " + init +
+           " end, run=function() return 614, 614 end}";
   }
 
   static bool rf() { return rtHostOut.pulses; }
 
-  void expectOff(uint32_t time = 2000)
+  void waitForTheModel() { ASSERT_TRUE(ui.runUntil(20000, rtifUiMirrorOpen)); }
+
+  // The mixer has the values of the script from its first run on
+  void expectStart(uint32_t limitMs = 20000)
   {
+    ASSERT_TRUE(ui.runUntil(limitMs, rf));
+    ui.run(10);
+    alwaysOut(VALUE, VALUE, 1000);
+    EXPECT_TRUE(rf());
+    EXPECT_EQ(uiBanner(), "");
+  }
+
+  void expectWaiting(uint32_t time = 5000)
+  {
+    ui.run(500);
     always(time, [] { return !rf(); });
-    EXPECT_EQ(rtHostOut.startupHold, HOLD_LUA);
     EXPECT_EQ(uiBanner(), LUA_BANNER);
     EXPECT_FALSE(uiWarns(STR_THROTTLE_UPPERCASE));
   }
 
-  void pressSkipKeys()
+  // The argument of the last CMD_START_RF
+  int needsLua() const
   {
-    for (int key = 0; key < MAX_KEYS; key++)
-      if (TEST_SKIP_KEYS >> key & 1) simuSetKey(key, true);
-    ui.run(100);
-    for (int key = 0; key < MAX_KEYS; key++) simuSetKey(key, false);
-  }
-
-  // Without waiting for RF. The notice about the fallback has ended.
-  void startOff()
-  {
-    boot();
-    ASSERT_TRUE(ui.runUntil(20000, rtifUiMirrorOpen));
-    always(5000, [] { return !rf(); });
-    ASSERT_TRUE(ui.runUntil(5000, [] { return uiBanner() == LUA_BANNER; }));
+    int lua = -1;
+    for (auto& m : sent)
+      if (m.type == MSG_CMD && m.payload[0] == CMD_START_RF)
+        lua = m.payload[offsetof(CmdStartRf, lua)];
+    return lua;
   }
 };
 
-TEST_F(UiLuaHold, StartsWhenTheScriptRuns)
+TEST_F(UiLuaStart, FirstValues)
 {
   boot();
-  ASSERT_TRUE(ui.runUntil(20000, rf));
-  EXPECT_EQ(rtHostOut.startupHold, 0);
-  ui.run(4000);
-  EXPECT_TRUE(rf());
-  EXPECT_EQ(uiBanner(), "");
+  expectStart();
+  EXPECT_EQ(needsLua(), 1);
 }
 
-TEST_F(UiLuaHold, ScriptsThatDoNotRun)
+TEST_F(UiLuaStart, ScriptsWithAnErrorDoNotCount)
 {
-  model.files = {"none"};
-  startOff();
-  expectOff();
-  for (const char* file : {"endini", "endrun", "syntax"}) {
-    SCOPED_TRACE(file);
-    replace(0, file);
-    ui.run(4000);
-    expectOff();
-  }
-  replace(0, "");  // the banner stays without a script
+  model.files = {"fix", "none", "syntax", "error"};
+  script("error", "return {output={'one'}, run=function() error('x') end}");
+  boot();
+  expectStart();
+}
+
+TEST_F(UiLuaStart, ScriptThatLoadsForALongTime)
+{
+  model.files = {"late"};
+  boot();
+  waitForTheModel();
+  ui.run(1500);  // the table comes after 1 s, whatever the script does
+  EXPECT_FALSE(rf());
+  EXPECT_EQ(uiBanner(), LUA_BANNER);
+  expectStart();
+}
+
+TEST_F(UiLuaStart, ScriptThatNeverEnds)
+{
+  model.files = {"fix", "endini"};
+  boot();
+  waitForTheModel();
+  expectWaiting();
+  replace(1, "");
+  expectStart(2000);
+}
+
+// It keeps the mixer scripts from their first run
+TEST_F(UiLuaStart, FunctionScriptThatNeverEnds)
+{
+  std::filesystem::create_directories(ui.dir() + "/SCRIPTS/FUNCTIONS");
+  std::ofstream(ui.dir() + "/SCRIPTS/FUNCTIONS/endfn.lua")
+      << "return {init=function() while true do wait() end end,\n"
+         "run=function() end}\n";
+  boot();
+  ASSERT_TRUE(ui.runUntil(20000, simuIsBootComplete));
+  ui.run(1500);
+  ui.call([] {
+    CustomFunctionData& cfn = g_model.customFn[5];
+    cfn.swtch = SWSRC_ON;
+    cfn.func = FUNC_PLAY_SCRIPT;
+    strncpy(cfn.play.name, "endfn", LEN_FUNCTION_NAME);
+    cfn.active = 1;
+    storageDirty(EE_MODEL);
+    storageCheck(true);
+  });
+  ui.selectCopy();
+  expectWaiting();
+  ui.call([] {
+    g_model.customFn[5] = {};
+    LUA_LOAD_MODEL_SCRIPTS();
+  });
+  expectStart(3000);
+}
+
+TEST_F(UiLuaStart, LuaDisabledBeforeTheFirstRun)
+{
+  model.files = {"fix", "endini"};
+  boot();
+  waitForTheModel();
   ui.run(1000);
-  expectOff();
-  replace(0, "a");
-  EXPECT_TRUE(ui.runUntil(2000, rf));
-}
-
-TEST_F(UiLuaHold, KeysStartRf)
-{
-  model.files = {"none"};
-  startOff();
-  pressSkipKeys();
-  EXPECT_TRUE(ui.runUntil(100, rf));
-  ui.run(200);
-  EXPECT_EQ(uiBanner(), "");
-  EXPECT_EQ(out(THROTTLE_CH), -1024);  // the line of the script is off
-}
-
-TEST_F(UiLuaHold, EmptySlot)
-{
-  model.files = {};
-  startOff();
-  expectOff();
-}
-
-TEST_F(UiLuaHold, LuaDisabledBeforeTheFirstRun)
-{
-  model.files = {"a", "endini"};
-  startOff();
+  EXPECT_FALSE(rf());
   luaState = INTERPRETER_PANIC;
-  ui.run(1000);
-  expectOff();
-  // Not even when the fallback is chosen now
-  fallback(0, 0, LUA_FALLBACK_VALUE, 0);
-  ui.run(1000);
-  expectOff();
+  EXPECT_TRUE(ui.runUntil(1000, rf));
+  EXPECT_EQ(needsLua(), 0);
 }
 
-TEST_F(UiLuaHold, RaisedThrottle)
+TEST_F(UiLuaStart, FirstTableGetsLost)
+{
+  bool isFirst = true;
+  lossy = [&] {
+    if (sent.empty() || sent.back().type != MSG_LUAMIX_OUT) return false;
+    isFirst &= countSent(MSG_LUAMIX_OUT) == 1;
+    return isFirst;
+  };
+  boot();
+  expectStart();
+  EXPECT_FALSE(isFirst);
+}
+
+TEST_F(UiLuaStart, TheRtLosesItsMemory)
+{
+  startAll();
+  ASSERT_TRUE(rf());
+  uiAnalogs[THROTTLE_CH] = 2048;
+  restartRt();
+  EXPECT_FALSE(rf());
+  expectStart(4000);
+  EXPECT_FALSE(uiWarns(STR_THROTTLE_UPPERCASE));
+}
+
+TEST_F(UiLuaStart, RaisedThrottle)
 {
   uiAnalogs[THROTTLE_CH] = 2048;
   boot();
   ASSERT_TRUE(
       ui.runUntil(20000, [] { return uiWarns(STR_THROTTLE_UPPERCASE); }));
-  ui.run(1000);
-  EXPECT_TRUE(uiWarns(STR_THROTTLE_UPPERCASE));
-  EXPECT_EQ(uiBanner(), "RF off: throttle");
-  EXPECT_EQ(rtHostOut.startupHold, HOLD_THROTTLE | HOLD_LUA);
+  always(3000, [] { return !rf(); });
   uiAnalogs[THROTTLE_CH] = 0;
-  EXPECT_TRUE(ui.runUntil(3000, rf));
-  EXPECT_FALSE(uiWarns(STR_THROTTLE_UPPERCASE));
+  expectStart(3000);
 }
 
-// The dialog names the script before the keys start RF without it
-TEST_F(UiLuaHold, KeysDuringAnotherWarning)
+// The checks are for the inputs directly before the start of RF
+TEST_F(UiLuaStart, ThrottleRaisedDuringTheWait)
 {
-  const char* script = "RF off: throttle script is not running";
-  model.files = {"none"};
-  startOff();
+  model.files = {"fix", "endini"};
+  boot();
+  waitForTheModel();
+  expectWaiting();
   uiAnalogs[THROTTLE_CH] = 2048;
+  ui.run(200);
+  replace(1, "");
   ASSERT_TRUE(
       ui.runUntil(2000, [] { return uiWarns(STR_THROTTLE_UPPERCASE); }));
-  ui.run(500);
-  EXPECT_TRUE(uiShowsLine(script));
+  always(1000, [] { return !rf(); });
   uiAnalogs[THROTTLE_CH] = 0;
-  simuSetSwitch(0, 1);
-  ASSERT_TRUE(ui.runUntil(2000, [] { return uiWarns(STR_SWITCHWARN); }));
-  ui.run(500);
-  EXPECT_TRUE(uiShowsLine(script));
-  EXPECT_FALSE(rf());
-  pressSkipKeys();
-  EXPECT_TRUE(ui.runUntil(100, rf));
+  expectStart(3000);
 }
 
-// Only the script uses the stick, and it is not loaded at the first push
-struct UiLuaFirstImage : public UiLuaHold {
-  void switchModel(bool withScriptBefore)
-  {
-    writeModel(SECOND, model);
-    addChecklist(SECOND, "SECOND");
-    // The stick is an input of the script, not a source of the channel
-    const std::string path = ui.dir() + "/MODELS/" + SECOND;
-    std::stringstream old;
-    old << std::ifstream(path).rdbuf();
-    std::string text = old.str();
-    const std::string stick = "\"I2\"", file = "      file: a\n";
-    ASSERT_NE(text.find(stick), std::string::npos);
-    text.replace(text.find(stick), stick.size(), "\"I9\"");
-    text.insert(text.find(file) + file.size(),
-                "      inputs:\n         1:\n            u:\n"
-                "               value: " +
-                    std::to_string(MIXSRC_FIRST_STICK + THROTTLE_CH) + "\n");
-    std::ofstream(path) << text;
-    if (!withScriptBefore) model.files = {};
-    model.mixes = {{HOLD_CH, "lua(0,0)"}};
-    startAll();
-    ASSERT_TRUE(rf());
-    input(0, 700);
-    ui.run(300);
+// The page needs the sticks, so no dialog may cover it
+TEST_F(UiLuaStart, FirstRunDuringACalibration)
+{
+  model.files = {"fix", "endini"};
+  writeModel(SECOND, model);
+  model.files = {"fix"};
+  startAll();
+  ASSERT_TRUE(rf());
+  uiAnalogs[THROTTLE_CH] = 2048;
+  load(SECOND);
+  ui.run(50);
+  waitForTheModel();
+  expectWaiting(1000);
+  ui.call([] { startCalibration(); });
+  ui.run(200);
+  press(KEY_ENTER);
+  ASSERT_TRUE(uiShows(STR_SETMIDPOINT));
+  replace(1, "");
+  always(2000, [] { return !rf() && !uiWarns(STR_THROTTLE_UPPERCASE); });
+  EXPECT_NE(uiBanner(), LUA_BANNER);
+  press(KEY_EXIT);
+  EXPECT_TRUE(uiShows(STR_START));
+  EXPECT_TRUE(uiWarns(STR_THROTTLE_UPPERCASE));
+  EXPECT_FALSE(rf());
+  uiAnalogs[THROTTLE_CH] = 0;
+  expectStart(1000);
+}
 
-    sent.clear();
-    load(SECOND, true);
-    ASSERT_TRUE(ui.runUntil(3000, [] { return uiShows("Check this"); }));
-    ASSERT_TRUE(ui.runUntil(1000, [] { return !rf(); }));
-    ui.run(300);
-    expectOff(5000);
-    const int pushes = countSent(MSG_SYNC_BEGIN);
-    EXPECT_GE(pushes, 1);
-    press(KEY_EXIT);
-    EXPECT_TRUE(ui.runUntil(2000, rf));
-    ui.run(1000);
-    EXPECT_EQ(countSent(MSG_SYNC_BEGIN), pushes);
-  }
-};
+// ---- With another dialog open
 
-TEST_F(UiLuaFirstImage, WithAScriptBefore) { switchModel(true); }
-TEST_F(UiLuaFirstImage, WithoutAScriptBefore) { switchModel(false); }
+TEST_F(UiLuaStart, ScriptsLoadAfterTheChecklist)
+{
+  addChecklist(FIRST, "FIRST");
+  boot();
+  ASSERT_TRUE(ui.runUntil(20000, [] { return uiShows("Check this"); }));
+  waitForTheModel();
+  expectWaiting();
+  EXPECT_TRUE(uiShows("Check this"));
+  press(KEY_EXIT);
+  expectStart(3000);
+}
+
+TEST_F(UiLuaStart, ChecklistWithoutAScript)
+{
+  model.files = {};
+  addChecklist(FIRST, "FIRST");
+  boot();
+  ASSERT_TRUE(ui.runUntil(20000, [] { return uiShows("Check this"); }));
+  ui.run(1000);
+  EXPECT_TRUE(rf());
+  EXPECT_EQ(needsLua(), 0);
+}
+
+// The same at a model switch, with other scripts before
+TEST_F(UiLuaStart, ChecklistOfTheNextModel)
+{
+  writeModel(SECOND, model);
+  addChecklist(SECOND, "SECOND");
+  model.files = {"a"};
+  startAll();
+  ASSERT_TRUE(rf());
+  load(SECOND, true);
+  ASSERT_TRUE(ui.runUntil(3000, [] { return uiShows("Check this"); }));
+  ASSERT_TRUE(ui.runUntil(1000, [] { return !rf(); }));
+  waitForTheModel();
+  expectWaiting();
+  press(KEY_EXIT);
+  expectStart(3000);
+}
 
 // ---- The page of a script
 

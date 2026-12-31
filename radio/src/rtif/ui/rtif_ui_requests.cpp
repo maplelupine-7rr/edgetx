@@ -54,10 +54,12 @@ const char* rtifUiNotice()
 static bool calibRefused;
 static bool otherRefused;
 
-// Only scripts send these, and very often
+// Only scripts send the first two, and very often. The UI repeats the third
+// one, and a banner shows that RF is off.
 static bool isSilent(uint8_t cmdId)
 {
-  return cmdId == CMD_TELEM_VALUE || cmdId == CMD_STICKY_LS;
+  return cmdId == CMD_TELEM_VALUE || cmdId == CMD_STICKY_LS ||
+         cmdId == CMD_START_RF;
 }
 
 bool rtifUiIsForModel(const uint8_t* cmd)
@@ -181,6 +183,8 @@ bool rtifUiRequest(uint8_t cmdId, uint8_t arg)
 }
 
 bool rtifUiCapturePreflight() { return send(Cmd{CMD_PREFLIGHT_CAPTURE, 0}); }
+
+bool rtifUiFlightReset() { return send(Cmd{CMD_FLIGHT_RESET, 0}); }
 
 bool rtifUiTimer(uint8_t op, uint8_t idx, int32_t value)
 {
@@ -386,12 +390,14 @@ constexpr uint8_t NO_STEP = 0xFF;
 
 static uint8_t calibStep = NO_STEP;  // the last one sent in this session
 static uint32_t calibSession;
+static bool calibrates;  // until the RT has answered the last step or a START
 static enum : uint8_t { NO_ABORT, ABORT_DUE, ABORT_SENT } calibAbort;
 
 static bool sendCalibStep(uint8_t step)
 {
   if (!uiLink.request(CmdOneArg{CMD_CALIB, 0, step})) return false;
   calibStep = step;
+  if (step != CALIB_STEP_START) calibrates = true;
   if (step == CALIB_STEP_START && calibAbort) calibAbort = ABORT_SENT;
   return true;
 }
@@ -406,6 +412,8 @@ void rtifUiCalibrate(uint8_t step)
   else
     otherRefused = true;
 }
+
+bool rtifUiCalibrates() { return calibrates; }
 
 void adcCalibSetMidPoint() { rtifUiCalibrate(CALIB_STEP_MIDPOINT); }
 
@@ -432,6 +440,12 @@ void rtifUiEndRequest(const UiLink::Result& r)
     case CMD_DISCOVER_SENSORS:
       openDiscoveries--;
       break;
+    case CMD_START_RF:
+      rtifUiStartAnswered();
+      break;
+    case CMD_REBOOT:
+      if (ok) rtifUiRtReboots();
+      break;
     case CMD_RESET_GLOBAL_TIMER:
       if (r.arg != GLOBAL_TIMER_SESSION || !sessionWaits) break;
       sessionTaken = ok;
@@ -439,9 +453,15 @@ void rtifUiEndRequest(const UiLink::Result& r)
       break;
     case CMD_CALIB:
       if (r.arg != CALIB_STEP_START) {
-        if (!ok) failCalibration();
+        if (!ok) {
+          failCalibration();
+        } else if (r.arg == CALIB_STEP_STORE) {
+          calibrates = false;
+          rtifUiCalibrationStored();
+        }
         return;
       }
+      if (calibStep == CALIB_STEP_START) calibrates = false;
       if (calibAbort == ABORT_SENT) {
         calibAbort =
             r.status == UiLink::Result::NO_ANSWER ? ABORT_DUE : NO_ABORT;
@@ -464,7 +484,10 @@ void rtifUiEvalRequests()
   if (calibRefused) failCalibration();
   otherRefused = calibRefused = false;
   const uint32_t session = uiLink.session();
-  if (calibSession != session) calibStep = NO_STEP;
+  if (calibSession != session) {
+    calibStep = NO_STEP;
+    calibrates = false;
+  }
   calibSession = session;
   if (calibAbort == ABORT_DUE) sendCalibStep(CALIB_STEP_START);
 }

@@ -97,7 +97,7 @@ static bool knowsPots;
 static bool telemetryLive;  // mirrored telemetry has to be reset when it ends
 static bool firstInputs;    // the next ST_INPUTS does not count as a movement
 static uint64_t switchPositions;
-static bool flashFailed;  // the user has seen the notice in this session
+static bool linkLost;
 #if defined(THRTRACE)
 static StTimers traceStart;  // of the interval of the throttle graph
 #endif
@@ -135,7 +135,7 @@ static void applyFast(const uint8_t* p)
 {
   const auto s = read<StFast>(p);
   rtifUiSyncFast(s.flags & FAST_NO_MODEL);
-  rtifUiMirrorRf(s.flags & FAST_PULSES, s.startupHold);
+  rtifUiMirrorRf(s.flags & FAST_PULSES);
   if (!rtifUiMirrorOpen()) return;
 
   // Only the mixer sets it otherwise. Without it, the switch "ONE" stays on.
@@ -153,10 +153,9 @@ static void applyFast(const uint8_t* p)
   globalFunctionsContext.activeFunctions = s.functions[1];
   globalFunctionsContext.activeSwitches = s.functionSwitches[1];
 #if defined(FUNCTION_SWITCHES)
-  if (!rtifUiFlashModel())
-    for (uint8_t i = 0, bit = 0; i < switchGetMaxSwitches(); i++)
-      if (switchIsCustomSwitch(i))
-        g_model.cfsSetState(i, s.cfsState >> bit++ & 1);
+  for (uint8_t i = 0, bit = 0; i < switchGetMaxSwitches(); i++)
+    if (switchIsCustomSwitch(i))
+      g_model.cfsSetState(i, s.cfsState >> bit++ & 1);
 #endif
 
   telemetryLive = true;
@@ -198,6 +197,7 @@ static void applyInputs(const uint8_t* p)
   if (firstInputs) inactivityCheckInputs();
   firstInputs = false;
   knowsPots = true;
+  rtifUiHasInputs();
 }
 
 #if defined(THRTRACE)
@@ -222,7 +222,6 @@ static void applyTimers(const uint8_t* p)
 {
   const auto s = read<StTimers>(p);
   for (uint8_t i = 0; i < MAX_TIMERS; i++) {
-    if (rtifUiFlashModel() && g_model.timers[i].persistent) continue;
     timersStates[i].val = s.timers[i].value;
     timersStates[i].state = s.timers[i].state;
   }
@@ -234,20 +233,11 @@ static void applyTimers(const uint8_t* p)
 #endif
 }
 
-static bool isPersistent(const TelemetrySensor& sensor)
-{
-  return sensor.type == TELEM_TYPE_CALCULATED && sensor.persistent;
-}
-
 static void applyTelem(const uint8_t* p, const uint8_t* end)
 {
   while (p < end) {
     const auto item = read<TelemItem>(p);
-    TelemetryItem unused;
-    TelemetryItem& t =
-        rtifUiFlashModel() && isPersistent(g_model.telemetrySensors[item.idx])
-            ? unused
-            : telemetryItems[item.idx];
+    TelemetryItem& t = telemetryItems[item.idx];
     t.value = item.value;
     t.valueMin = item.min;
     t.valueMax = item.max;
@@ -282,11 +272,6 @@ static void applySlow(const uint8_t* p)
   const auto s = read<StSlow>(p);
   g_vbat100mV = s.vbat;
   trainerStatus = s.trainerState;
-  // Another notice keeps its time, the RT reports this again
-  if (s.flashErr && !flashFailed && !rtifUiNotice()) {
-    rtifUiShowNotice(STR_RT_FLASH_FAILED);
-    flashFailed = true;
-  }
   if (!rtifUiMirrorOpen()) return;  // the others belong to the model
   uiLink.setTunnelCredit(s.telemCredit);
   rtifUiMirrorDiscovery(s.allowNewSensors);
@@ -336,8 +321,8 @@ static void apply(const UiLink::Entry& e)
   switch (e.type) {
     case UiLink::LINK_RESET:
       firstInputs = true;
-      flashFailed = false;
       rtifUiSyncReset();
+      rtifUiEndRfSession();
       return;
     case MSG_SYNC_ACK:
       rtifUiSyncAck(read<SyncAck>(p));
@@ -402,6 +387,7 @@ static void apply(const UiLink::Entry& e)
 void rtifUiModelUnload()
 {
   loading = true;
+  rtifUiDemandChecks();
   rtifUiLuaUnload();
   rtifUiSyncUnload();
   rtifUiForgetRequests();
@@ -417,13 +403,14 @@ void rtifUiModelUnload()
 void rtifUiModelLoaded()
 {
   loading = false;
-  rtifUiClearWarnings();
   rtifUiSyncLoaded();
 }
 
 bool rtifUiIsLoading() { return loading; }
 
 bool rtifUiKnowsPots() { return knowsPots; }
+
+bool rtifUiLinkLost() { return linkLost; }
 
 uint8_t rtifUiSwitchPosition(uint8_t idx)
 {
@@ -488,7 +475,7 @@ static const char* bannerText()
   if (const char* notice = rtifUiNotice()) return notice;
   // The RT of another build sends no ST_FAST, so this goes first
   if (uiLink.peer() == UiLink::PEER_OTHER_BUILD) return STR_RT_FW_DIFFERS;
-  if (uiLink.lost()) return STR_RT_LINK_LOST;
+  if (linkLost) return STR_RT_LINK_LOST;
   // These can be true at the same time
   static char lines[512];
   lines[0] = 0;
@@ -503,6 +490,8 @@ static const char* bannerText()
 
 void rtifUiPoll()
 {
+  // Once, so that all below and the dialogs see the same
+  linkLost = uiLink.lost();
   // One at a time: a message can open a dialog, which polls again. A result
   // comes in the order of the messages, so the state before it is still that
   // without the request.
@@ -522,14 +511,14 @@ void rtifUiPoll()
 #endif
   rtifUiSyncPoll();
   rtifUiEvalRequests();
-  if (uiLink.lost()) firstInputs = true;
-  if (uiLink.lost() || !rtifUiMirrorOpen()) endTelemetry();
+  if (linkLost) firstInputs = true;
+  if (linkLost || !rtifUiMirrorOpen()) endTelemetry();
 #if defined(VARIO)
   if (TELEMETRY_STREAMING() && !IS_FAI_ENABLED()) varioWakeup();
 #endif
   rtifUiShowBanner(bannerText());
   updateHeartbeat();
-  rtifUiShowWarnings();
+  rtifUiEvalStart();
 }
 
 bool rtifUiTunnelReady()
@@ -556,6 +545,8 @@ void rtifUiStart()
   loading = true;
   menuCalibrationState = CALIB_STEP_START;
   knowsPots = telemetryLive = false;
+  linkLost = true;
+  rtifUiDemandChecks();
   uiLink.resetTunnel();
   rtifUiSyncStart();
   switchPositions = 0;

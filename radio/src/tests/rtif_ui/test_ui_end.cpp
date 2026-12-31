@@ -211,13 +211,12 @@ TEST_F(UiEnd, MuchHappensDuringTheWait)
 {
   start();
   answers = false;
-  rt.pushResult = [](const FakeRt::Push&) { return SYNC_INVALID; };
-  rt.fast.startupHold = HOLD_THROTTLE | HOLD_SWITCHES;
-  rt.fast.flags = 0;
   rt.send(MSG_EV_POPUP, EvPopup{RTIF_POPUP_TELEMETRY_FULL});
+  rt.restartWithoutRf(ui, true, true);
+  rt.pushResult = [](const FakeRt::Push&) { return SYNC_INVALID; };
   stop(WITHOUT_ANSWER_MS);
   EXPECT_EQ(requests, 1);
-  EXPECT_EQ(rt.command(CMD_STARTUP_ACK), Bytes{});
+  EXPECT_EQ(rt.command(CMD_START_RF), Bytes{});
 }
 
 // The supply can end during the wait
@@ -287,21 +286,17 @@ TEST_P(UiEndDialog, Ends)
   stop(WITHOUT_REQUEST_MS);
   EXPECT_EQ(requests, 1);
   EXPECT_FALSE(confirmed);
-  EXPECT_EQ(rt.command(CMD_STARTUP_ACK), Bytes{});
-}
-
-static void hold(UiEnd& test, uint8_t holds)
-{
-  test.rt.fast.startupHold = holds;
-  test.rt.fast.flags = 0;
+  EXPECT_EQ(rt.command(CMD_START_RF), Bytes{});
 }
 
 INSTANTIATE_TEST_SUITE_P(
     All, UiEndDialog,
     testing::Values(
-        Blocked{"Throttle", [](UiEnd& t) { hold(t, HOLD_THROTTLE); },
+        Blocked{"Throttle",
+                [](UiEnd& t) { t.rt.restartWithoutRf(t.ui, true, false); },
                 STR_THROTTLE_UPPERCASE},
-        Blocked{"Switches", [](UiEnd& t) { hold(t, HOLD_SWITCHES); },
+        Blocked{"Switches",
+                [](UiEnd& t) { t.rt.restartWithoutRf(t.ui, false, true); },
                 STR_SWITCHWARN},
         // It does not look at the power key
         Blocked{"ModelStillPowered",

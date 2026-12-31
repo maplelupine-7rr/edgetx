@@ -61,7 +61,7 @@ UiProgram::UiProgram()
   char name[] = "/tmp/rtif-ui-XXXXXX";
   dir_ = mkdtemp(name);
   uiAnalogs.fill(2048);
-  uiAnalogs[2] = 0;  // the throttle, otherwise the RT keeps RF off
+  uiAnalogs[2] = 0;  // the throttle, otherwise a dialog opens
   fs::copy(RTIF_UI_SETTINGS_DIR, dir_, fs::copy_options::recursive);
 }
 

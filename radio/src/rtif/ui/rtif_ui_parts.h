@@ -34,6 +34,9 @@ void rtifUiEvalRequests();
 // The state as the RT reports it, which can be older than a request
 void rtifUiMirrorModuleMode(uint8_t module, uint8_t mode);
 void rtifUiMirrorDiscovery(bool on);
+// From the first step until the RT has answered the last one, or the START that
+// ends it
+bool rtifUiCalibrates();
 // Tells the user that a request has failed, nullptr: nothing to tell
 const char* rtifUiNotice();
 
@@ -43,6 +46,9 @@ void rtifUiShowNotice(const char* text);
 // ---- rtif_ui_lua.cpp
 
 void rtifUiLuaUnload();  // at the load of a model
+// The model has a mixer script, and Lua is not disabled
+bool rtifUiUsesLua();
+bool rtifUiWaitsForLua();  // one of these has not run
 
 // ---- rtif_ui_sync.cpp
 
@@ -53,9 +59,6 @@ void rtifUiSyncLoaded();
 bool rtifUiMirrorOpen();
 bool rtifUiOtherModel();  // it certainly runs another one
 bool rtifUiNoModel();     // it reports that it has none
-// The RT has the model from its flash. Until it has that of the UI, its
-// persistent values are old.
-bool rtifUiFlashModel();
 uint32_t rtifUiModelId();  // of the model of the UI
 // What has arrived, in its order
 void rtifUiSyncReset();
@@ -71,6 +74,9 @@ void rtifUiSyncPoll();
 void rtifUiSyncSettle();
 bool rtifUiSyncSettled();
 bool rtifUiSyncModelBlocked();  // it has refused the present model
+// The RT runs the model of the UI and has radio settings, and nothing is on its
+// way to it. An image that it does not take does not count.
+bool rtifUiSynced();
 // What the RT does not take, and that it runs no model or another one, nullptr:
 // nothing to tell
 const char* rtifUiSyncBanner();
@@ -94,10 +100,17 @@ const char* rtifUiOwnedBanner();  // a value that the RT would not take
 
 // ---- rtif_ui_warnings.cpp
 
-void rtifUiClearWarnings();  // at the load of a model
-// Whether RF is on, and why not
-void rtifUiMirrorRf(bool pulses, uint8_t holds);
-const char* rtifUiRfBanner();
-// Opens the dialogs for new startup holds and returns when they are closed.
-// Meanwhile the main loop polls the link.
-void rtifUiShowWarnings();
+// RF has to wait for the checks: at the start, at the load of a model and after
+// an installation of the RT firmware
+void rtifUiDemandChecks();
+void rtifUiEndRfSession();  // at a link reset
+void rtifUiRtReboots();     // OK for CMD_REBOOT
+void rtifUiCalibrationStored();
+// What has arrived: an ST_FAST, an ST_INPUTS, the answer to CMD_START_RF
+void rtifUiMirrorRf(bool on);
+void rtifUiHasInputs();
+void rtifUiStartAnswered();
+const char* rtifUiRfBanner();  // that RF is off, and why
+// Starts RF when that is due. Before, it does the checks, and returns when
+// their dialogs are closed. Meanwhile the main loop polls the link.
+void rtifUiEvalStart();

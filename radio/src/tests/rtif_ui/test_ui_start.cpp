@@ -34,18 +34,6 @@ TEST(UiStart, ReachesTheMainView)
   ui.run(12000);  // the periodic functions of 1 s and 10 s
 }
 
-// The menu calls this after a change of the stick mode
-TEST(UiStart, StickModeShowsNoWarningOfItsOwn)
-{
-  UiProgram ui;
-  ASSERT_TRUE(ui.startToMainView());
-  g_model.disableThrottleWarning = false;
-  g_eeGeneral.stickMode = 1;
-  checkThrottleStick();
-  uint16_t pots;
-  EXPECT_FALSE(isSwitchWarningRequired(pots));
-}
-
 TEST(UiStart, OutputMenuKeepsTheModel)
 {
   UiProgram ui;

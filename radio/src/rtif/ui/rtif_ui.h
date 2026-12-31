@@ -17,8 +17,6 @@
 
 #include <stdint.h>
 
-#include <string>
-
 #include "rtif/rtif_proto.h"
 
 // The UI role: the link to the RT and what the main loop does with it
@@ -57,6 +55,7 @@ void rtifUiShowBanner(const char* text);
 // A command with one argument
 bool rtifUiRequest(uint8_t cmdId, uint8_t arg);
 bool rtifUiCapturePreflight();
+bool rtifUiFlightReset();
 bool rtifUiTimer(uint8_t op, uint8_t idx, int32_t value);
 bool rtifUiTelem(uint8_t op, uint8_t idx);
 bool rtifUiStickySwitch(uint8_t idx, bool on);
@@ -90,16 +89,11 @@ void rtifUiLuaOutputs();
 // The file of the script has changed: its outputs have another meaning
 void rtifUiLuaReplaced(uint8_t script);
 
-// ---- Startup holds
+// ---- State of the link and of RF, as of the last poll
 
-// As far as they count for the model of the UI, see StartupHold
-uint8_t rtifUiHolds();
-// Those of holds that are set, each in a line of its own after a line break.
-// The keys on the radio release all of them at once, so a dialog names them
-// too.
-std::string rtifUiHoldNames(uint8_t holds);
-// Shows the dialogs also for holds that are not new, as a flight reset does
-void rtifUiRepeatWarnings();
+// The inputs are old. Ends the dialogs of the checks.
+bool rtifUiLinkLost();
+bool rtifUiRfIsOn();
 
 // ---- Telemetry tunnel, activity
 

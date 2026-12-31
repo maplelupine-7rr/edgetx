@@ -13,8 +13,8 @@
  * GNU General Public License for more details.
  */
 
-// The warnings for throttle, switches and pots. The RT evaluates them and keeps
-// RF off. The UI shows the dialogs of an unsplit radio and why RF is off.
+// The start of RF. The RT waits for the UI, which first does the checks of an
+// unsplit radio for throttle, switches and pots.
 
 #include "edgetx.h"
 #include "os/time.h"
@@ -24,102 +24,123 @@
 using namespace rtif;
 
 constexpr uint32_t UNKNOWN_REASON_MS = 1000;
+constexpr uint32_t START_REPEAT_MS = 500;
 
-// The one for a script has no dialog: that would keep the script from running
-constexpr uint8_t DIALOG_HOLDS = HOLD_THROTTLE | HOLD_SWITCHES | HOLD_POTS;
+// For the model of the UI, never both
+static bool checksDue;
+static bool rfWanted;
 
-static uint8_t mirroredHolds;
-static uint8_t shownHolds;  // their dialogs were opened
-static bool rtCalibrated;   // it does what it does only with a calibration
-static bool pulses;
+// As the last ST_FAST of this session tells
+static enum : uint8_t { UNKNOWN, OFF, ON } pulses;
 static uint32_t pulsesOffMs;
 
-void rtifUiClearWarnings()
+// The RT calculates the inputs with its images, so the checks need messages
+// that have arrived after the last push
+static bool wasReady;
+static bool hasFast, hasInputs;
+
+static bool intact;       // since the begin of the checks: link, session, model
+static bool startSent;    // without an answer yet
+static uint32_t startMs;  // of the last one
+static bool rtReboots;    // by command, until the end of the session
+
+static bool isCalibrated() { return g_eeGeneral.chkSum == evalChkSum(); }
+
+void rtifUiDemandChecks()
 {
-  mirroredHolds = shownHolds = 0;
-  rtCalibrated = false;
-  pulses = true;
+  checksDue = true;
+  rfWanted = intact = false;
+  pulses = UNKNOWN;
 }
 
-static bool isCalibrated()
+void rtifUiEndRfSession()
 {
-  return rtCalibrated || g_eeGeneral.chkSum == evalChkSum();
+  if (pulses == OFF || rtReboots) rtifUiDemandChecks();
+  pulses = UNKNOWN;
+  intact = rtReboots = false;
 }
 
-void rtifUiMirrorRf(bool on, uint8_t holds)
+void rtifUiRtReboots() { rtReboots = true; }
+
+void rtifUiCalibrationStored()
 {
-  if (pulses && !on) pulsesOffMs = time_get_ms();
-  pulses = on;
-  mirroredHolds = rtifUiMirrorOpen() ? holds : 0;  // else of another model
-  if (on || holds & HOLD_THROTTLE) rtCalibrated = true;
+  if (pulses == OFF) rtifUiDemandChecks();
 }
 
-uint8_t rtifUiHolds()
+void rtifUiMirrorRf(bool on)
 {
-  return isCalibrated() && rtifUiMirrorOpen() && !uiLink.lost() ? mirroredHolds
-                                                                : 0;
+  hasFast = true;
+  if (!on && pulses != OFF) pulsesOffMs = time_get_ms();
+  pulses = on ? ON : OFF;
+  if (!on || !rtifUiMirrorOpen()) return;
+  rfWanted = true;
+  checksDue = false;
 }
 
-bool isThrottleWarningAlertNeeded() { return rtifUiHolds() & HOLD_THROTTLE; }
+void rtifUiHasInputs() { hasInputs = true; }
 
-bool isSwitchWarningRequired(uint16_t& bad_pots)
-{
-  bad_pots = 0;      // the RT does not tell which
-  getMovedSwitch();  // reads the positions that the dialog shows
-  return rtifUiHolds() & (HOLD_SWITCHES | HOLD_POTS);
-}
-
-std::string rtifUiHoldNames(uint8_t holds)
-{
-  holds &= rtifUiHolds();
-  std::string names;
-  if (holds & HOLD_THROTTLE) names = names + "\n" + STR_RF_OFF_THROTTLE;
-  if (holds & HOLD_SWITCHES) names = names + "\n" + STR_SWITCHWARNING;
-  if (holds & HOLD_POTS) names = names + "\n" + STR_POTWARNING;
-  if (holds & HOLD_LUA) names = names + "\n" + STR_RF_OFF_SCRIPT;
-  return names;
-}
+bool rtifUiRfIsOn() { return pulses == ON && !rtifUiLinkLost(); }
 
 const char* rtifUiRfBanner()
 {
   // Without a model, there is a banner for that
-  if (pulses || rtifUiNoModel() || rtifUiIsLoading()) return nullptr;
-  const uint8_t holds = rtifUiHolds();
-  if (holds & HOLD_THROTTLE) return STR_RF_OFF_THROTTLE;
-  if (holds & (HOLD_SWITCHES | HOLD_POTS)) return STR_RF_OFF_SWITCHES;
-  const bool needsCalibration = !isCalibrated() && rtifUiMirrorOpen();
-  if ((needsCalibration ? mirroredHolds : holds) & HOLD_LUA) {
-    static char lines[300];
-    snprintf(lines, sizeof(lines), "%s%s%s\n%s",
-             needsCalibration ? STR_RF_OFF_NOT_CALIBRATED : "",
-             needsCalibration ? "\n" : "", STR_RF_OFF_SCRIPT, STR_RF_SKIP_KEYS);
-    return lines;
+  if (pulses != OFF || rtifUiNoModel() || rtifUiIsLoading()) return nullptr;
+  if (rtifUiMirrorOpen()) {
+    if (!isCalibrated()) return STR_RF_OFF_NOT_CALIBRATED;
+    if (rtifUiWaitsForLua()) return STR_RF_OFF_SCRIPT;
   }
-  if (needsCalibration) return STR_RF_OFF_NOT_CALIBRATED;
   return time_get_ms() - pulsesOffMs >= UNKNOWN_REASON_MS ? STR_RF_OFF
                                                           : nullptr;
 }
 
-void rtifUiRepeatWarnings() { shownHolds = 0; }
-
-void rtifUiShowWarnings()
+static void sendStart()
 {
-  static bool open;  // one after the other
-  shownHolds &= rtifUiHolds();
-  // Not over the page that needs the sticks, only after these steps
-  if (open || menuCalibrationState == CALIB_STEP_MIDPOINT ||
-      menuCalibrationState == CALIB_STEP_MOVE_STICKS)
+  if (!rfWanted || pulses != OFF || startSent ||
+      time_get_ms() - startMs < START_REPEAT_MS)
     return;
-  open = true;
-  while (const uint8_t holds = rtifUiHolds() & DIALOG_HOLDS & ~shownHolds) {
-    if (holds & HOLD_THROTTLE) {
-      shownHolds |= HOLD_THROTTLE;
-      checkThrottleStick();
-    } else {
-      // One dialog for both
-      shownHolds |= HOLD_SWITCHES | HOLD_POTS;
-      checkSwitches();
-    }
-  }
+  startSent = uiLink.request(
+      CmdStartRf{CMD_START_RF, 0, rtifUiModelId(), rtifUiUsesLua()});
+  startMs = time_get_ms();
+}
+
+void rtifUiStartAnswered() { startSent = false; }
+
+static bool programEnds() { return pwrCheck() == e_power_off; }
+
+static void doChecks()
+{
+  static bool open;  // the dialogs poll again
+  // A script can take long, so the checks come after its first run
+  if (open || !checksDue || pulses != OFF || !hasFast || !hasInputs ||
+      !isCalibrated() || rtifUiWaitsForLua() || programEnds())
+    return;
+  open = intact = true;
+  checkThrottleStick();
+  if (intact && !programEnds()) checkSwitches();
   open = false;
+  // The end of the program closes a dialog, too
+  if (!intact || programEnds()) return;
+  checksDue = false;
+  rfWanted = true;
+}
+
+// Not during a calibration: its page needs the sticks, and the inputs are wrong
+static bool isReady()
+{
+  return !rtifUiLinkLost() && rtifUiSynced() && !rtifUiCalibrates();
+}
+
+void rtifUiEvalStart()
+{
+  // After a block of the main loop, the queue has only the states of its begin.
+  // So it counts as a loss of the link.
+  static uint32_t evalMs;
+  const bool late = time_get_ms() - evalMs >= RT_ALIVE_MS;
+  evalMs = time_get_ms();
+  if (rtifUiLinkLost() || late) intact = false;
+  const bool ready = isReady();
+  if (!ready || !wasReady || late) hasFast = hasInputs = false;
+  wasReady = ready;
+  if (ready) doChecks();
+  if (isReady()) sendStart();  // the dialogs have polled the link
 }

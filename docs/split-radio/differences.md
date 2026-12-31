@@ -6,26 +6,23 @@ Developers find the exact rules in the [interface specification](../development/
 
 ## Important for safety
 
-1. Closing the screen program, a crash of it or a lost connection to it **does not switch RF off**. The sticks continue to control the model. To end RF, switch the radio off.
-2. After each switching on, **RF can be on before the screen is ready**. Until the screen program has connected, the radio uses the settings that were stored after the last selection of a model. Later changes are missing.
+1. **RF starts only when the screen program has connected and the warnings have ended**, after switching on and after the selection of a model. The radio alone does not start RF, because it does not store the settings.
+2. Closing the screen program, a crash of it or a lost connection to it **does not switch RF off**. The sticks continue to control the model. To end RF, switch the radio off.
 3. The radio does not warn at power-off that the model is still powered.
 4. While the screen program is missing, **alarms are only buzzer patterns**, and they follow the sound setting of the radio.
-5. A key or a touch **does not end the throttle warning**. Move the throttle to the position that the warning expects, normally idle, or press the key combination of the radio (see the manual of the radio). The combination ends all warnings that are active at this moment, also those for switches and pots, and the wait for a Lua script (sentence 6).
-6. With the fallback "Hold", a throttle that a Lua script controls keeps RF off after switching on and after the selection of a model, until the script runs. A change of the model does not end this. The key combination of the radio starts RF without the script; **the throttle is then in the middle, which is about half throttle**. If the screen program fails later, the throttle keeps its last position. Set the fallback to "Value" with the position for idle.
-7. The radio cannot see that a script controls the throttle if no other line and no input of the script uses the stick. **Then RF starts at once with the throttle in the middle.** In this case, select the channel as the throttle source of the model.
+5. A key or a touch ends each of the warnings for the throttle, switches and pots, as on other radios. **RF then starts with the throttle where it is.**
+6. If the RT loses its supply for a moment while RF is on and the screen program continues to run, **RF starts again by itself, without the warnings**, as soon as the RT has the settings again.
+7. If a Lua script controls the throttle and the screen program fails, the throttle keeps its last position with the fallback "Hold". Set the fallback to "Value" with the position for idle.
 
 ## Switching on and off
 
-- RF does not wait for the screen program (sentence 2). The first connection transfers the present settings. If they differ from the stored ones, RF stops once for a short time and the startup warnings are checked again.
-- Until then, the calibration, the failsafe values, trims and global variables are also those that were stored after the last selection of a model. A radio that was not calibrated at that time keeps RF off. Pots that were moved since then can also keep RF off, if the model warns about them.
-- At this first transfer, function switches with a startup position go back to it, and the time that the persistent timers counted since switching on is lost.
-- A restart of the device that runs the screen program can interrupt the supply of the RT. RF is then off until the RT has started again.
-- If the radio lost its supply directly after the selection of a model, RF can stay off until the screen program has connected. After an error of its memory, the radio can use an older model until then.
-- The warnings for the throttle, switches and pots are checked together. RF starts when none is left at the same moment.
-- A key or a touch ends the warning for switches and pots, as on other radios, but only while the screen shows it. The key combination of the radio ends it too, also without the screen.
-- After "Reset flight" with RF on, the warnings use the sticks including the trainer.
-- Startup messages, for example the checklist, do not hold RF back.
-- A throttle that a Lua script controls can hold RF back (sentence 6). The reason can be that the script has not run yet, has an error, has no file, that its slot is empty, or that a dialog delays the start of the scripts. An output that had the fallback "Value" when the model was selected does not hold RF back.
+- RF waits for the screen program (sentence 1). So the time from switching on to RF contains the start of the device that runs it.
+- When the screen program starts again while RF is on, RF stays on and there are no warnings. If RF is off at this moment, the warnings are checked.
+- A restart of the device that runs the screen program can interrupt the supply of the RT. RF is then off until the program has started again and the warnings have ended.
+- If the connection is lost or the RT restarts while a warning is on the screen, the warnings are checked again after the connection.
+- After "Reset flight" in the menu with RF on, the warnings for the throttle, switches and pots are only a message: RF stays on. They use the sticks including the trainer. After the special function "Reset flight" there are no warnings.
+- Startup messages, for example the checklist, do not hold RF back. If the model has a Lua mixer script, RF starts only after you have closed them, because the scripts load after them.
+- If the model has Lua mixer scripts, RF starts when all of them have run once. A script with an error or without a file does not hold RF back. **A mixer or function script that never ends keeps RF off**: remove it from the model. The warnings for the throttle, switches and pots also come only after the first run of the scripts.
 - Special functions that play a sound or vibrate and are active at switching on do this only after the screen program has connected.
 - Closing the screen program does not end the session. The radio continues to count, and the session time goes on when the program starts again. When the program closes in an orderly way, it adds the session time to the total time and starts a new session. Up to 1 s can be lost. If the program has no connection at this moment, or the radio loses its supply without closing the program, the time of this session is lost.
 - If the storage is full when the screen program ends, the last changes are lost without a message.
@@ -43,6 +40,7 @@ Developers find the exact rules in the [interface specification](../development/
 ## Changing settings and models
 
 - A change of a setting acts after about 0.5 s, also while you continue to turn a value.
+- **After a change of the stick mode, there is no warning for the throttle, and RF stays on.** Another stick is then the throttle. Make this change only with RF off or without a model that can move.
 - A new name for the model file counts as the selection of a model: RF stops and starts again after the startup warnings.
 - The radio refuses settings with a value that can harm it. Menus do not make such a value, but an edited file or a faulty script can. If the present model or the radio settings are refused, the values before the change stay active. If you select a model that is refused, RF is off until you correct it or select another one.
 - After the selection of a model, some functions are refused with a notice for about 0.5 s, for example a range check or taking the sticks as failsafe values. Bind, the restart of a module, timers and sticky switches wait instead.
@@ -78,8 +76,8 @@ Some functions show or do less:
 ## Restart of the RT
 
 - A restart from the menu needs a key press on the radio.
-- After an error, the RT restarts by itself. The internal module then continues to run, except after an error during the startup warnings; an AFHDS2A module needs about 0.3 s, and an AFHDS3 module connects to the receiver again.
-- After a restart from the menu or a loss of the supply, the module is off for a moment and connects to the receiver again.
+- After an error, the RT restarts by itself and RF continues, also without the screen program. If this happens during the restart of a module, or while a module is open for its update, RF is off until the screen program has sent the settings again and, if RF was off at that moment, the warnings have ended. The internal module continues to run; an AFHDS2A module needs about 0.3 s, and an AFHDS3 module connects to the receiver again.
+- After an installation of the firmware of the RT by the screen program, the warnings are checked again before RF starts. After a loss of the supply, see sentence 6. In both cases the module is off for a moment and connects to the receiver again.
 - Persistent sensor values go back to the last values that the radio has stored.
 - Changes that the RT made to the settings directly before its restart, for example new sensors, can be lost. Search for the sensors again.
 - The time of a function switch that a special function pushes (`PUSH_CUST_SWITCH`) ends, or starts again if the special function is still active.
@@ -88,9 +86,8 @@ Some functions show or do less:
 
 - An output of a mixer script reaches the mixer 5 to 10 ms later than on other radios, and is limited to -100 % to +100 %.
 - When scripts load again, an output keeps its value for up to 1 s. After that, or if Lua is off, an output with the fallback "Value" uses this value. When the script returns, the change takes 0.25 s.
-- After switching on or the selection of a model, an output with the fallback "Hold" is 0 until the script has run, also if RF is already on.
 - **"Value" protects against the loss of the screen program, not against an error in the script or a missing file.** After an error, the mixer line of the script is off, also with RF on. If it is the only line, the channel is in the middle, which can be half throttle.
-- The text "Used for throttle" in the menu of the script cannot find every case (sentence 7).
+- The text "Used for throttle" in the menu of the script cannot find every case: the radio does not see that a script controls the throttle if no other line and no input of the script uses the stick.
 - The values of a new Lua sensor are dropped until the RT knows the sensor, which takes about 0.5 s. `setTelemetryValue` accepts a precision of 0 to 4 and at most 8 cells.
 - A function that sends a request returns before the RT has acted. It does not report a later error, and a script can read the new value only after the RT has reported it.
 - Sounds can come in another order: the sound of an event can overtake a play request that the RT sent shortly before.
@@ -110,16 +107,13 @@ Other radios and EdgeTX Companion do not know the fallback settings of Lua outpu
 | Link to the radio part lost | The screen cannot know it | If only the connection or the screen has failed, RF stays on and the sticks work. The screen shows old values. Do not switch the radio off while the model is moving. |
 | Radio part firmware differs | Not changed by this | The RT and the screen program are of different versions. Settings from the screen have no effect. Install the versions that belong together. |
 | Radio part has no model | Off | The RT has no model that it can use. The screen program sends the selected one. If the notice stays, select a model, or see "Radio part rejected". |
-| RF off | Off | Another reason, or the reason is not known yet. |
-| RF off: throttle | Off | Move the throttle to the position that the warning expects. |
-| RF off: switches | Off | Move the switches and pots to the positions that the warning expects, or end the warning with a key. |
+| RF off | Off | The reason is on the screen as a warning, or it is not known. |
 | RF off: not calibrated | Off | Calibrate the radio. |
-| RF off: throttle script is not running<br>Skip keys: RF on, throttle may be at half | Off | The script has not run, has an error, its file is missing, or its slot is empty. RF starts when the script runs, or with the key combination of the radio; the throttle can then be at half: see sentence 6. A fallback value that you set now acts from the next start on. |
+| RF off: waiting for a script | Off | A mixer script of the model has not run yet. Close open messages. If the notice stays, a mixer or function script does not end: remove it from the model. |
 | Radio part has the previous model | Normally on, **with the previous model** | The transfer of the new model has failed. The screen shows another model than the one that is active. Select the model again. |
 | Radio part rejected ... (name of a setting) | Not changed by this | The values before the change stay active. Correct the setting. |
-| Radio part rejected ... together with "Radio part has no model" | Off, also after a restart | The radio has refused the selected model. Correct it or select another one. RF starts after the usual warnings. |
+| Radio part rejected ... together with "Radio part has no model" | Off | The radio has refused the selected model. Correct it or select another one. RF starts after the usual warnings. |
 | Radio part refused the request | Not changed by this | The function is not possible now. Try it again. |
-| No answer from the radio part | **Can be on** | The RT may have executed the action. If it was the release of a warning, RF can be on. When the link is back, look at the notice and at the state of the module before you repeat it. |
-| Radio part: flash error. It may start with an older model | Not changed by this | The radio could not store the model or the settings. It works with the present ones until it is switched off. Restart the radio, change a setting and select another model once. If the notice returns, the memory is faulty. |
+| No answer from the radio part | Not changed by this | The RT may have executed the action. When the link is back, look at the notice and at the state of the module before you repeat it. |
 | Calibration not stored | Not changed by this | Calibrate the radio again. |
-| LUA1: set idle as fallback for the throttle (also with the number of another script) | Not changed by this | At the next start, RF waits for the script: see sentence 6. Set the fallback of this output to "Value" with the position for idle. |
+| LUA1: set idle as fallback for the throttle (also with the number of another script) | Not changed by this | If the screen program fails, the throttle keeps its last position: see sentence 7. Set the fallback of this output to "Value" with the position for idle. |

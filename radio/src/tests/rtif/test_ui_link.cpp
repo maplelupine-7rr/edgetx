@@ -165,7 +165,7 @@ struct UiLinkTest : public testing::Test {
 
   bool request(uint8_t arg) const
   {
-    return ui->link.request(CmdOneArg{CMD_FLIGHT_RESET, 0, arg});
+    return ui->link.request(CmdOneArg{CMD_DISCOVER_SENSORS, 0, arg});
   }
 
   // A script writes a sensor
@@ -740,7 +740,7 @@ TEST_F(UiLinkTest, HoldsTheFifthRequest)
   EXPECT_EQ(commands().size(), 1u);
   std::vector<UiLink::Result> ended = results();
   ASSERT_EQ(ended.size(), 1u);
-  EXPECT_EQ(ended[0].cmdId, CMD_FLIGHT_RESET);
+  EXPECT_EQ(ended[0].cmdId, CMD_DISCOVER_SENSORS);
   EXPECT_EQ(ended[0].status, STATUS_EBUSY);
 }
 
@@ -1218,7 +1218,7 @@ TEST_F(UiLinkTest, ALaterValueTakesThePlaceOfAHeldOne)
   ASSERT_TRUE(link.request(CmdTelem{CMD_TELEM, 0, TELEM_OP_CLEAR, 1}));
   ASSERT_TRUE(value(1, 13));  // must not pass the command
   ASSERT_TRUE(value(1, 14));
-  ASSERT_TRUE(request(1));
+  ASSERT_TRUE(link.request(Cmd{CMD_FLIGHT_RESET, 0}));  // nor this one
   ASSERT_TRUE(value(1, 15));
   ASSERT_TRUE(value(2, 21));
   for (auto& cmd : open) answer(cmd.token);

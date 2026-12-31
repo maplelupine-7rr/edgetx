@@ -908,10 +908,9 @@ swsrc_t getMovedSwitch()
   return result;
 }
 
-#if !defined(RTIF_ROLE_UI)
 bool isSwitchWarningRequired(uint16_t &bad_pots)
 {
-#if !defined(RTIF_ROLE_RT)  // housekeeping or the mixer has sampled the inputs
+#if !defined(RTIF_SPLIT)  // the RT has sampled the inputs
   if (!mixerTaskRunning()) getADC();
 #endif
   getMovedSwitch();
@@ -930,7 +929,7 @@ bool isSwitchWarningRequired(uint16_t &bad_pots)
   }
 
   if (g_model.potsWarnMode) {
-#if !defined(RTIF_ROLE_RT)
+#if !defined(RTIF_SPLIT)
     evalFlightModeMixes(e_perout_mode_normal, 0);
 #endif
     bad_pots = 0;
@@ -946,7 +945,6 @@ bool isSwitchWarningRequired(uint16_t &bad_pots)
 
   return warn;
 }
-#endif // !RTIF_ROLE_UI
 
 #if defined(COLORLCD)
 #include "switch_warn_dialog.h"
@@ -962,14 +960,6 @@ void checkSwitches()
     return dialog->deleted();
   });
   LED_ERROR_END();
-
-#if defined(RTIF_ROLE_UI)
-  // Only the user releases these holds, not a lost link or the end of the
-  // program
-  const uint8_t holds = rtifUiHolds() & (rtif::HOLD_SWITCHES | rtif::HOLD_POTS);
-  if (holds && dialog->deleted() && !dialog->conditionEnded())
-    rtifUiRequest(rtif::CMD_STARTUP_ACK, holds);
-#endif
 }
 #elif defined(GUI)
 

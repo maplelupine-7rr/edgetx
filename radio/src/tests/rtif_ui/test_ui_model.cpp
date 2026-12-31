@@ -241,9 +241,9 @@ TEST_F(UiModel, TheTimerContinuesOnARestartedRt)
   EXPECT_LE(timersStates[0].val, last + 3);
 }
 
-// The user has moved a pot while the RT was off. The RT compares it with the
-// position in the settings, so the UI must not store the new one.
-TEST_F(UiModel, ARestartedRtWarnsAboutAMovedPot)
+// The user has moved a pot while the RT was off. RF was on, so it starts again
+// without the checks. The settings keep their position for the next ones.
+TEST_F(UiModel, ARestartedRtAndAMovedPot)
 {
   startWithRt();
   g_model.potsWarnMode = POTS_WARN_AUTO;
@@ -251,13 +251,15 @@ TEST_F(UiModel, ARestartedRtWarnsAboutAMovedPot)
   storageFlushCurrentModel();
   ui.run(700);
   ASSERT_TRUE(rtHostOut.pulses);
+  const int position = g_model.potsWarnPosition[0];
   rtHostKill();
   uiAnalogs[adcGetInputOffset(ADC_INPUT_FLEX)] = 4000;
   ASSERT_TRUE(ui.runUntil(1000, [] { return !rtifUiMirrorOpen(); }));
   ASSERT_TRUE(ui.runUntil(4000, rtifUiMirrorOpen));
   ui.run(1000);
-  EXPECT_FALSE(rtHostOut.pulses);
-  EXPECT_TRUE(rtHostOut.startupHold & HOLD_POTS);
+  EXPECT_TRUE(rtHostOut.pulses);
+  EXPECT_FALSE(uiWarns(STR_SWITCHWARN));
+  EXPECT_EQ(+g_model.potsWarnPosition[0], position);
 }
 
 TEST(UiOtherBuild, ExitKeepsTheFile)

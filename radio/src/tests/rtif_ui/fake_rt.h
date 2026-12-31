@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <optional>
 #include <set>
 
 #include "edgetx.h"
@@ -37,6 +38,13 @@ struct Inputs {
   rtif::StInputsTail tail = {};
 
   Inputs() : values(adcGetMaxCalibratedInputs(), {2048, 0}) {}
+  // For the startup checks. The warning of the models is for each switch that
+  // is not up.
+  Inputs(bool throttleUp, bool switchDown) : Inputs()
+  {
+    values[2].calibrated = throttleUp ? 0 : -RESX;
+    tail.switches = switchDown ? 2 : 0;
+  }
   Bytes payload() const
   {
     Bytes result = {(uint8_t)values.size()};
@@ -52,6 +60,8 @@ class FakeRt
   // Sent every 20 ms as long as alive is set
   rtif::StFast fast = {};
   bool alive = true;
+  bool sendsFast = true;
+  std::optional<Inputs> inputs;  // sent as often, if it has a value
   // The Status for a command, -1: no answer
   std::function<int(const Bytes& cmd)> result = [](const Bytes&) {
     return rtif::STATUS_OK;
@@ -59,7 +69,7 @@ class FakeRt
 
   // Its model as STATE_SUMMARY tells it at the start of a session. At first it
   // is one that the UI does not have, so the UI sends its images.
-  rtif::StateSummary summary = {1, 0, 0, 0, 0, 0};
+  rtif::StateSummary summary = {1, 0, 0, 0, 0};
   // The images that the UI has sent, and the SyncResult for the next one, -1:
   // no answer
   struct Push {
@@ -91,6 +101,16 @@ class FakeRt
     end.cfg.bootId += RESTART;
     end.init(ms_);
     messages_.clear();
+  }
+
+  // The checks are due, then a new session. RF was off before it.
+  void restartWithoutRf(UiProgram& ui, bool throttleUp, bool switchDown)
+  {
+    fast.flags = 0;
+    inputs = Inputs(throttleUp, switchDown);
+    ui.run(60);
+    restart();
+    end.msgs.clear();
   }
 
   // As if its supply were off: the link ends at once, not only the state
@@ -278,8 +298,11 @@ class FakeRt
         end.link.rx(msg, len, ms_);
     sendSummary();
     answer();
-    if (alive && ms_ % 20 == 0 && end.link.up() && end.link.buildMatch())
-      messages_.push_back(end.unreliable(rtif::MSG_ST_FAST, bytesOf(fast)));
+    if (alive && ms_ % 20 == 0 && end.link.up() && end.link.buildMatch()) {
+      if (sendsFast)
+        messages_.push_back(end.unreliable(rtif::MSG_ST_FAST, bytesOf(fast)));
+      if (inputs) send(rtif::MSG_ST_INPUTS, inputs->payload());
+    }
     if (!alive) return;
     Bytes msg = end.tx(ms_);
     if (msg.empty() && !messages_.empty()) {

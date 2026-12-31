@@ -14,9 +14,9 @@ The CMake option `SPLIT_ROLE` selects the role: `NONE` (an unsplit radio, the de
 |---|---|
 | `rtif` | Used by both: messages, link, the image of the settings with its rules, values that the RT changes itself |
 | `rtif/rt` | RT: state, requests, stored images, port to the hardware |
-| `rtif/ui` | UI: link task, mirror of the RT, push of the settings, requests, warnings and notices |
+| `rtif/ui` | UI: link task, mirror of the RT, push of the settings, requests, start of RF and notices |
 | `tests/rtif` | Tests of the protocol and of the RT; `run.sh` for all tests |
-| `tests/rt_host` | The RT firmware as a program on a PC, with emulated flash and modules |
+| `tests/rt_host` | The RT firmware as a program on a PC, with emulated modules |
 | `tests/rtif_ui` | Tests of the UI, which runs as a program without a window |
 | `tests/reference` | EdgeTX without a split as a program, for the comparisons in `tests/rtif_ui` |
 
@@ -117,7 +117,7 @@ The jobs of *Split roles* run if any source of the radio changes, except the men
 
 Clause 4.5 of the [specification](rt-ui-interface-spec.md) says which values a port has to define; Table A.2-1 in its Annex A lists them. In the source:
 
-- RT: the board defines what the head of `rtif/rt/rtif_rt.h` lists, for example `RTIF_BOARD_ID`, which is unique, and implements the port to the UI and the flash for the stored images.
+- RT: the board defines what the head of `rtif/rt/rtif_rt.h` lists, for example `RTIF_BOARD_ID`, which is unique, and implements the port to the UI.
 - UI: the target implements `rtif/ui/rtif_ui_port.h`.
 - The host of the UI calls `simuStop()` when it shuts down, and leaves the program enough time: up to 2.2 s plus the time for saving. The RT keeps its supply during this time.
 

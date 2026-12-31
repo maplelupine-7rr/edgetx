@@ -29,14 +29,12 @@
 using namespace rtif;
 
 struct UiStore : public UiRtSync {
-  static constexpr uint32_t WRITTEN_MS = 3000;  // the RT writes its flash
-
   void SetUp() override
   {
     rtHostMemory = ui.dir() + "/rt";
     std::filesystem::create_directory(rtHostMemory);
     start();
-    ui.run(WRITTEN_MS);
+    ui.run(500);
   }
 
   // Trim of stick 1, which only the RT changes here, and of stick 2
@@ -72,7 +70,7 @@ struct UiStore : public UiRtSync {
     rtHostCalls.push_back(testCall(TestCall::RESET));
     waitForStart(starts);
   }
-  // It starts from its flash
+  // It starts without images
   void interruptSupply()
   {
     const unsigned starts = rtHostStarts;
@@ -86,7 +84,6 @@ struct UiStore : public UiRtSync {
     ASSERT_TRUE(ui.runUntil(2500, rtifUiMirrorOpen));
     ui.run(1500);
     ASSERT_TRUE(rtifUiMirrorOpen());
-    EXPECT_FALSE(rtifUiFlashModel());
     EXPECT_EQ(uiBanner(), "");
     expectSameImages();
   }
@@ -108,7 +105,6 @@ TEST_F(UiStore, ResetWithRfOn)
   EXPECT_GE(timersStates[0].val, timer);
 }
 
-// The flash has the values from the last switch of the model
 TEST_F(UiStore, TheFileWinsAfterAnInterruptionOfTheSupply)
 {
   setRtTrim(40);
@@ -124,7 +120,8 @@ TEST_F(UiStore, TheFileWinsAfterAnInterruptionOfTheSupply)
   interruptSupply();
   ui.run(100);
   EXPECT_EQ(rtHostOut.trim, 0);
-  EXPECT_LT(rtHostOut.timers[0], timer);
+  EXPECT_EQ(rtHostOut.timers[0], 0);
+  EXPECT_FALSE(rtHostOut.pulses);
   withLink();
   connect();
   EXPECT_EQ(rtHostOut.trim, 40);
@@ -134,26 +131,7 @@ TEST_F(UiStore, TheFileWinsAfterAnInterruptionOfTheSupply)
   EXPECT_GE(timersStates[0].val, timer);
   EXPECT_LT(timersStates[0].val, timer + 10);
   EXPECT_EQ(rtHostOut.timers[0], timersStates[0].val);
-}
-
-// The user has moved a trim before the connection
-TEST_F(UiStore, OnlyItsNewChangesWinOverTheFile)
-{
-  setUiTrim(41);
-  setRtTrim(40);
-  ui.run(1000);
-  const int timer = timersStates[0].val;
-  withoutLink();
-  interruptSupply();
-  ui.run(300);
-  setRtTrim(-60);
-  ui.run(300);
-  withLink();
-  connect();
-  EXPECT_EQ(uiTrim(0), -60);
-  EXPECT_EQ(rtHostOut.trim, -60);
-  EXPECT_EQ(uiTrim(1), 41);
-  EXPECT_GE(timersStates[0].val, timer);
+  EXPECT_TRUE(rtHostOut.pulses);
 }
 
 // Each link reset during the values and images of the connection
@@ -178,7 +156,6 @@ TEST_F(UiStore, LinkResetAfterAnInterruptionOfTheSupply)
   }
 }
 
-// The first push does not succeed, so the RT keeps its image from the flash
 TEST_F(UiStore, FirstPushRefused)
 {
   const int timer = timersStates[0].val;
@@ -186,31 +163,16 @@ TEST_F(UiStore, FirstPushRefused)
   interruptSupply();
   g_model.trimInc = 3;
   withLink();
-  ASSERT_TRUE(ui.runUntil(2500, rtifUiMirrorOpen));
+  ASSERT_TRUE(ui.runUntil(2500, rtifUiNoModel));
   ui.run(1500);
   EXPECT_EQ(uiBanner().find("Radio part rejected "), 0u);
-  EXPECT_TRUE(rtHostOut.pulses);
-  EXPECT_TRUE(rtifUiFlashModel());
-  EXPECT_LT(rtHostOut.timers[0], timer);
+  EXPECT_FALSE(rtHostOut.pulses);
   EXPECT_GE(timersStates[0].val, timer);
   g_model.trimInc = 0;
   ui.run(1000);
   connect();
   EXPECT_GE(rtHostOut.timers[0], timer);
-}
-
-TEST_F(UiStore, PotPositionsOfTheFile)
-{
-  uiAnalogs[adcGetInputOffset(ADC_INPUT_FLEX)] = 3500;
-  g_model.potsWarnMode = POTS_WARN_AUTO;
-  g_model.potsWarnEnabled = 1;
-  ui.run(700);
-  storageFlushCurrentModel();  // as at the end of the program
-  ui.run(700);
-  interruptSupply();
-  connect();
   EXPECT_TRUE(rtHostOut.pulses);
-  EXPECT_FALSE(rtHostOut.startupHold);
 }
 
 // A sensor that the UI does not know. Afterwards the RT must take a push.
@@ -268,7 +230,7 @@ TEST_F(UiStore, StartWhileTheUserIsAtAnotherModel)
       ui.call([] { selectModel(FIRST); });
       connect();
       EXPECT_EQ(uiTrim(1), value);
-      // Its flash does not have the new value
+      // It has lost the new value
       if (supply) EXPECT_NE(uiTrim(0), value + 50);
       if (HasFailure()) return;
     }

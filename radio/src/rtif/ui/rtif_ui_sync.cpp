@@ -66,7 +66,6 @@ struct RtModel {
 };
 static RtModel rtModel;
 static bool noModel;  // as the last message of the RT tells
-static bool flashModel;
 
 static struct {
   bool active;
@@ -115,8 +114,6 @@ bool rtifUiOtherModel()
 
 bool rtifUiNoModel() { return noModel; }
 
-bool rtifUiFlashModel() { return flashModel; }
-
 // ---- What the RT reports, in its order
 
 void rtifUiSyncReset()
@@ -131,22 +128,18 @@ void rtifUiSyncReset()
 
 void rtifUiSyncSummary(const StateSummary& s)
 {
-  // The RT has lost them, so the push gives them back. Not the pots: the RT has
-  // to compare them with the positions in the file.
-  if (s.flags & (SUMMARY_NO_MODEL | SUMMARY_FLASH_MODEL) ||
-      s.modelId != rtifUiModelId())
+  // The RT has lost them, so the push gives them back. Not the pots: the checks
+  // compare them with the positions in the file.
+  if (s.flags & SUMMARY_NO_MODEL || s.modelId != rtifUiModelId())
     storageSavePersistentValues();
   hasSummary = true;
   noModel = s.flags & SUMMARY_NO_MODEL;
-  flashModel = s.flags & SUMMARY_FLASH_MODEL;
-  rtifUiOwnedKeepMarks(noModel || flashModel ? 0 : s.modelId);
+  rtifUiOwnedKeepMarks(noModel ? 0 : s.modelId);
   rtModel = {true, noModel ? 0 : s.modelId, false, 0};
   patchSeqSeen = s.patchSeq;
-  images[TARGET_RADIO].confirmed =
-      !(s.flags & (SUMMARY_NO_RADIO | SUMMARY_FLASH_RADIO));
+  images[TARGET_RADIO].confirmed = !(s.flags & SUMMARY_NO_RADIO);
   images[TARGET_RADIO].confirmedCrc = s.radioCrc;
-  images[TARGET_MODEL].confirmed =
-      !(s.flags & (SUMMARY_NO_MODEL | SUMMARY_FLASH_MODEL));
+  images[TARGET_MODEL].confirmed = !noModel;
   images[TARGET_MODEL].confirmedCrc = s.imageCrc;
   for (auto& image : images) {
     image.blocked = image.stale = false;
@@ -190,10 +183,7 @@ void rtifUiSyncAck(const SyncAck& ack)
     image.notice[0] = 0;
     image.timeouts = 0;
     image.settled = push.settles;
-    if (isModel) {
-      rtModel = {true, push.modelId, false, 0};
-      flashModel = false;
-    }
+    if (isModel) rtModel = {true, push.modelId, false, 0};
     return;
   }
   image.due = true;
@@ -341,7 +331,10 @@ static bool compare(uint8_t target)
 
   const SyncBegin begin = {
       0, target, modelId, patchSeqSeen, len, ~RtImg::crc32Add(~0u, &copy, len)};
-  if (!uiLink.push(begin, &copy)) return false;
+  if (!uiLink.push(begin, &copy)) {
+    image.due = true;
+    return false;
+  }
   push = {true, target, crc, modelId, patchSeqSeen, true, image.due, rtModel};
   image.due = image.blocked = false;
   // Until the answer, nobody knows which one it runs
@@ -391,6 +384,16 @@ bool rtifUiSyncSettled()
   return images[TARGET_RADIO].settled && images[TARGET_MODEL].settled;
 }
 
+bool rtifUiSynced()
+{
+  if (!rtifUiMirrorOpen() || !images[TARGET_RADIO].confirmed || push.active ||
+      compareNow || nextImage < IMAGES)
+    return false;
+  for (const auto& image : images)
+    if (image.due && !image.blocked) return false;
+  return true;
+}
+
 bool rtifUiSyncModelBlocked()
 {
   const auto& model = images[TARGET_MODEL];
@@ -423,7 +426,7 @@ void rtifUiSyncStart()
   memset(images, 0, sizeof(images));
   rtModel = {};
   push = {};
-  noModel = flashModel = hasSummary = compareNow = false;
+  noModel = hasSummary = compareNow = false;
   patched = 0;
   nextImage = IMAGES;
   rtifUiOwnedStart();

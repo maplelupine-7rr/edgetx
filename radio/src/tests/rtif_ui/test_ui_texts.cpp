@@ -51,15 +51,13 @@ TEST_F(UiTexts, FitIntoALine)
       if (!isTextLangAvail(i)) continue;
       languages++;
       setLanguage(i);
-      ASSERT_TRUE(*STR_RT_FLASH_FAILED);  // longer than a line, it wraps
       char notice[100];
       snprintf(notice, sizeof(notice), STR_LUA_THROTTLE_NOTICE, 9);
       for (const char* text :
            {STR_RT_LINK_LOST, STR_RT_FW_DIFFERS, STR_RT_NO_MODEL,
             STR_RT_PREVIOUS_MODEL, STR_RT_REJECTED, STR_RT_REFUSED_REQUEST,
             STR_RT_NO_ANSWER, STR_CALIB_NOT_STORED, STR_RF_OFF,
-            STR_RF_OFF_THROTTLE, STR_RF_OFF_SWITCHES, STR_RF_OFF_NOT_CALIBRATED,
-            STR_RF_OFF_SCRIPT, STR_RF_SKIP_KEYS, STR_LUA_FALLBACK,
+            STR_RF_OFF_NOT_CALIBRATED, STR_RF_OFF_SCRIPT, STR_LUA_FALLBACK,
             STR_LUA_THROTTLE_SET, STR_LUA_THROTTLE_VALUE,
             (const char*)notice}) {
         ASSERT_TRUE(*text);

@@ -380,9 +380,9 @@ TEST_F(UiOwned, NoMarksForAModelThatTheRtHasLeft)
          refuseOtherModels(SYNC_INVALID);
          g_model.beepANACenter ^= 1;
        }},
-      {"flash",
+      {"restarted",
        [this] {
-         rt.summary.flags = SUMMARY_FLASH_MODEL;
+         rt.summary.flags = SUMMARY_NO_MODEL;
          newSession();
          rt.summary.flags = 0;
        }},
@@ -456,71 +456,6 @@ TEST_F(UiOwned, AnImageWithAWrongValueGoesAgainAfterItsCorrection)
   }
 }
 
-// ---- A model that the RT has from its flash
-
-TEST_F(UiOwned, OldPersistentValuesFromTheFlash)
-{
-  const int sensor = 2;  // a maximum, persistent
-  auto send = [&](int32_t value) {
-    StTimers timers = {};
-    timers.timers[0].value = timers.timers[1].value = value;
-    rt.send(MSG_ST_TIMERS, timers);
-    TelemItem item = {};
-    item.idx = sensor;
-    item.value = value;
-    TelemItem other = item;
-    other.idx = 0;
-    rt.send(MSG_ST_TELEM, bytesOf(item) + bytesOf(other));
-    ui.run(60);
-  };
-  ASSERT_TRUE(g_model.telemetrySensors[sensor].persistent);
-  send(1500);
-  ASSERT_EQ(timersStates[0].val, 1500);
-  ASSERT_EQ(telemetryItems[sensor].value, 1500);
-
-  rt.pushResult = [](const FakeRt::Push&) { return SYNC_CRC; };
-  rt.summary.flags = SUMMARY_FLASH_MODEL;
-  newSession();
-  ui.run(500);
-  send(7);
-  EXPECT_EQ(timersStates[0].val, 1500);
-  EXPECT_EQ(timersStates[1].val, 7);
-  EXPECT_EQ(telemetryItems[sensor].value, 1500);
-  EXPECT_EQ(telemetryItems[0].value, 7);
-  // The push gives them to the RT
-  const auto& push = rt.pushes.back();
-  RtImg::ModelData image;
-  memcpy(&image, push.image.data(), sizeof(image));
-  EXPECT_EQ(image.timers[0].value, 1500u);
-  EXPECT_EQ(image.telemetrySensors[sensor].persistentValue, 1500);
-
-  rt.pushResult = [](const FakeRt::Push&) { return SYNC_OK; };
-  g_model.beepANACenter ^= 1;
-  ui.run(700);
-  send(1600);
-  EXPECT_EQ(timersStates[0].val, 1600);
-  EXPECT_EQ(telemetryItems[sensor].value, 1600);
-}
-
-// The answer to the push gets lost, but the RT has the values of the UI
-TEST_F(UiOwned, AnotherSessionEndsTheTimeOfOldValues)
-{
-  rt.pushResult = [](const FakeRt::Push&) { return -1; };
-  rt.summary.flags = SUMMARY_FLASH_MODEL;
-  newSession();
-  ui.run(500);
-  ASSERT_TRUE(rtifUiFlashModel());
-  rt.summary.flags = 0;
-  newSession();
-  StTimers timers = {};
-  timers.timers[0].value = 1700;
-  rt.send(MSG_ST_TIMERS, timers);
-  ui.run(60);
-  EXPECT_EQ(timersStates[0].val, 1700);
-  ui.selectModel(SECOND);
-  EXPECT_NE(ui.modelFile(FIRST).find("value: 1700"), std::string::npos);
-}
-
 // ---- Function switches, with the second board
 
 #if defined(FUNCTION_SWITCHES)
@@ -584,22 +519,6 @@ TEST_F(UiFunctionSwitches, StatesOfTheOtherModel)
   ui.run(100);
   EXPECT_TRUE(rtifUiMirrorOpen());
   EXPECT_EQ(states(), 0b10);
-}
-
-TEST_F(UiFunctionSwitches, OldStatesFromTheFlash)
-{
-  rtHas(0b01);
-  rt.pushResult = [](const FakeRt::Push&) { return SYNC_CRC; };
-  rt.summary.flags = SUMMARY_FLASH_MODEL;
-  rt.fast.cfsState = 0b10;
-  newSession();
-  ui.run(500);
-  EXPECT_EQ(states(), 0b01);
-  rt.pushResult = [](const FakeRt::Push&) { return SYNC_OK; };
-  g_model.beepANACenter ^= 1;
-  ui.run(700);
-  rtHas(0b11);
-  EXPECT_EQ(states(), 0b11);
 }
 #endif
 
@@ -697,7 +616,10 @@ TEST_F(UiRtSync, TrimsWhileTheUserGoesToAnotherModelAndBack)
       }
       ui.call([] { selectModel(FIRST); });
       run(1500);
-      ASSERT_TRUE(rtifUiMirrorOpen());
+      // After the gap, a push can take longer than the RT waits for it. The UI
+      // then repeats it.
+      ASSERT_TRUE(ui.runUntil(4000, rtifUiMirrorOpen));
+      run(300);
       expectSameImages();
       EXPECT_EQ(g_model.flightModeData[0].trim[1].value, value);
       if (!left) {
